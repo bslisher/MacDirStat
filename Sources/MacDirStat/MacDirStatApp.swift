@@ -9,9 +9,9 @@ struct MacDirStatApp: App {
         Window("Macintosh HD", id: "main") {
             MainWindowView()
                 .environment(state)
-                .frame(minWidth: 860, minHeight: 560)
+                .frame(minWidth: 880, minHeight: 580)
         }
-        .defaultSize(width: 1120, height: 740)
+        .defaultSize(width: 1140, height: 760)
         .commands {
             CommandGroup(replacing: .newItem) { }
 
@@ -57,6 +57,13 @@ struct MacDirStatApp: App {
 
                 Divider()
 
+                Button("Cycle Color Mode") {
+                    state.cycleColorMode()
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+
+                Divider()
+
                 Button("Back") {
                     state.goBack()
                 }
@@ -70,6 +77,14 @@ struct MacDirStatApp: App {
                 .disabled(!state.canGoUp)
 
                 Divider()
+
+                Button("Quick Look") {
+                    if let node = state.selectedNode ?? state.currentNode {
+                        state.quickLook(node)
+                    }
+                }
+                .keyboardShortcut("y", modifiers: .command)
+                .disabled(!(state.selectedNode?.hasRealDiskPath ?? state.currentNode?.hasRealDiskPath ?? false))
 
                 Button("Reveal in Finder") {
                     if let node = state.selectedNode ?? state.currentNode {

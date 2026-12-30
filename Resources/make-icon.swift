@@ -25,10 +25,10 @@ guard let cg = CGContext(
     exit(1)
 }
 
-// Standard macOS icon optical inset (96px -> 832x832) with continuous squircle curvature
-let inset: CGFloat = 96
+// Standard macOS icon optical inset (100px -> 824x824) with continuous squircle curvature
+let inset: CGFloat = 100
 let iconRect = canvasRect.insetBy(dx: inset, dy: inset)
-let cornerRadius: CGFloat = 188
+let cornerRadius: CGFloat = 185
 
 // Continuous superellipse-like rounded rect via NSBezierPath (matches macOS icon geometry closely)
 let nsPath = NSBezierPath(roundedRect: iconRect, xRadius: cornerRadius, yRadius: cornerRadius)

@@ -30,6 +30,7 @@ let package = Package(
             path: "Sources/MacDirStat",
             linkerSettings: [
                 .linkedFramework("AppKit"),
+                .linkedFramework("QuickLookUI"),
                 .linkedFramework("ServiceManagement")
             ]
         ),

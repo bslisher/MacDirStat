@@ -2,16 +2,22 @@ import AppKit
 import MacDirStatCore
 import SwiftUI
 
-/// Native SwiftUI Canvas squarified treemap with cushion shading, nested mosaic sub-tiles,
-/// smart label fitting, floating hover inspection pill, and full macOS pointer interactions.
+/// Native SwiftUI Canvas squarified treemap with cushion shading, cursor-tracking glass spotlight,
+/// multi-mode colorization, nested mosaic sub-tiles, floating hover HUD, and live scan pill.
 struct TreemapCanvasView: View {
     let parentNode: DiskNode
+    let colorMode: TreemapColorMode
+    let colorResolver: (DiskNode, Int64) -> Color
+    let isScanning: Bool
+    let scanProgress: ScanProgress?
     @Binding var selectedNodeID: DiskNode.ID?
     @Binding var hoveredNode: DiskNode?
     let onDrillDown: (DiskNode) -> Void
     let onRevealInFinder: (DiskNode) -> Void
+    let onQuickLook: (DiskNode) -> Void
     let onCopyPath: (DiskNode) -> Void
     let onRequestTrash: (DiskNode) -> Void
+    let onCancelScan: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -29,18 +35,19 @@ struct TreemapCanvasView: View {
         GeometryReader { geo in
             let bounds = CGRect(origin: .zero, size: geo.size)
             let activeTiles = computeTilesIfNeeded(bounds: bounds)
+            let maxSiblingSize = activeTiles.map(\.node.sizeBytes).max() ?? 1
 
             ZStack(alignment: .topLeading) {
-                // Subtle sunken container plate behind the mosaic
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                // Sunken glass plate behind the mosaic
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(Color(nsColor: .underPageBackgroundColor))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1)
                     )
 
                 Canvas(opaque: false, rendersAsynchronously: false) { context, _ in
-                    drawAllTiles(in: &context, activeTiles: activeTiles)
+                    drawAllTiles(in: &context, activeTiles: activeTiles, maxSiblingSize: maxSiblingSize)
                 }
                 .padding(4)
                 .contentShape(Rectangle())
@@ -58,12 +65,26 @@ struct TreemapCanvasView: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Disk usage treemap for \(parentNode.displayName)")
-                .accessibilityHint("Displays \(activeTiles.count) proportional storage blocks. Use the table below for full keyboard navigation.")
+                .accessibilityHint("Displays \(activeTiles.count) proportional storage blocks in \(colorMode.label) color mode. Use the table below for full keyboard navigation.")
 
+                // Floating frosted-glass hover HUD pill
                 if let hovered = hoveredNode, let pt = hoverPoint {
-                    hoverHUD(for: hovered, near: pt, in: geo.size)
+                    hoverHUD(for: hovered, maxSiblingSize: maxSiblingSize, near: pt, in: geo.size)
                         .allowsHitTesting(false)
                         .transition(.opacity)
+                }
+
+                // Non-blocking floating Liquid Glass live scan pill (bottom-center)
+                if isScanning, let progress = scanProgress {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            liveScanPill(progress: progress)
+                            Spacer()
+                        }
+                        .padding(.bottom, 14)
+                    }
                 }
             }
             .onAppear {
@@ -84,18 +105,26 @@ struct TreemapCanvasView: View {
 
     // MARK: - Canvas Drawing
 
-    private func drawAllTiles(in context: inout GraphicsContext, activeTiles: [TreemapTile]) {
+    private func drawAllTiles(in context: inout GraphicsContext, activeTiles: [TreemapTile], maxSiblingSize: Int64) {
         let isDark = (colorScheme == .dark)
         let isHighContrast = (colorSchemeContrast == .increased)
         let gapColor = Color(nsColor: .underPageBackgroundColor)
 
         for tile in activeTiles {
-            drawTile(tile, in: &context, isDark: isDark, isHighContrast: isHighContrast, gapColor: gapColor)
+            drawTile(
+                tile,
+                maxSiblingSize: maxSiblingSize,
+                in: &context,
+                isDark: isDark,
+                isHighContrast: isHighContrast,
+                gapColor: gapColor
+            )
         }
     }
 
     private func drawTile(
         _ tile: TreemapTile,
+        maxSiblingSize: Int64,
         in context: inout GraphicsContext,
         isDark: Bool,
         isHighContrast: Bool,
@@ -110,15 +139,15 @@ struct TreemapCanvasView: View {
 
         let cornerRadius: CGFloat = min(7, min(insetRect.width, insetRect.height) * 0.22)
         let path = Path(roundedRect: insetRect, cornerRadius: cornerRadius)
-        let baseColor = AppState.tileColor(for: tile.node.paletteIndex)
+        let baseColor = colorResolver(tile.node, maxSiblingSize)
 
-        let topOpacity: Double = isSelected ? (isDark ? 0.92 : 0.96)
-            : isHovered ? (isDark ? 0.88 : 0.92)
-            : isDimmed ? (isDark ? 0.56 : 0.72)
+        let topOpacity: Double = isSelected ? (isDark ? 0.94 : 0.96)
+            : isHovered ? (isDark ? 0.90 : 0.94)
+            : isDimmed ? (isDark ? 0.52 : 0.70)
             : (isDark ? 0.74 : 0.86)
         let bottomOpacity: Double = isSelected ? (isDark ? 0.78 : 0.86)
-            : isHovered ? (isDark ? 0.72 : 0.82)
-            : isDimmed ? (isDark ? 0.44 : 0.62)
+            : isHovered ? (isDark ? 0.74 : 0.82)
+            : isDimmed ? (isDark ? 0.42 : 0.60)
             : (isDark ? 0.58 : 0.76)
 
         context.drawLayer { tileCtx in
@@ -131,6 +160,21 @@ struct TreemapCanvasView: View {
                     endPoint: CGPoint(x: insetRect.maxX, y: insetRect.maxY)
                 )
             )
+
+            // Tactile cursor-tracking glass spotlight inside the hovered tile
+            if isHovered, !reduceMotion, let pt = hoverPoint {
+                let localCenter = CGPoint(x: pt.x - 4, y: pt.y - 4)
+                let radius = max(min(insetRect.width, insetRect.height) * 0.85, 70)
+                tileCtx.fill(
+                    Path(insetRect),
+                    with: .radialGradient(
+                        Gradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.0)]),
+                        center: localCenter,
+                        startRadius: 2,
+                        endRadius: radius
+                    )
+                )
+            }
 
             // Soft top specular highlight
             let sheenH = min(insetRect.height * 0.45, 56)
@@ -154,21 +198,20 @@ struct TreemapCanvasView: View {
                 tileCtx.fill(
                     Path(scrimRect),
                     with: .linearGradient(
-                        Gradient(colors: [Color.black.opacity(isDark ? 0.24 : 0.28), Color.black.opacity(0.0)]),
+                        Gradient(colors: [Color.black.opacity(isDark ? 0.26 : 0.30), Color.black.opacity(0.0)]),
                         startPoint: CGPoint(x: insetRect.midX, y: insetRect.minY),
                         endPoint: CGPoint(x: insetRect.midX, y: insetRect.minY + scrimH)
                     )
                 )
             }
 
-            tileCtx.stroke(path, with: .color(Color.white.opacity(isHovered || isSelected ? 0.36 : 0.16)), lineWidth: 1.0)
+            tileCtx.stroke(path, with: .color(Color.white.opacity(isHovered || isSelected ? 0.40 : 0.16)), lineWidth: 1.0)
         }
 
-        // Outer border / selection ring
         if isSelected {
             context.stroke(path, with: .color(Color(nsColor: .labelColor)), lineWidth: 2.2)
         } else if isHovered {
-            context.stroke(path, with: .color(Color.white.opacity(0.9)), lineWidth: 1.6)
+            context.stroke(path, with: .color(Color.white.opacity(0.92)), lineWidth: 1.6)
         } else if isHighContrast {
             context.stroke(path, with: .color(gapColor), lineWidth: 1.5)
         } else {
@@ -245,7 +288,7 @@ struct TreemapCanvasView: View {
                 let resolvedSize = textCtx.resolve(
                     Text(sizeLabel)
                         .font(.system(size: max(titleSize - 1.5, 10), weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.88))
+                        .foregroundStyle(Color.white.opacity(0.90))
                 )
                 textCtx.draw(resolvedSize, at: CGPoint(x: insetRect.minX + pad, y: insetRect.minY + 6 + titleSize + 3), anchor: .topLeading)
             }
@@ -255,13 +298,13 @@ struct TreemapCanvasView: View {
             let chev = context.resolve(
                 Text(Image(systemName: "chevron.right.circle.fill"))
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(Color.white.opacity(0.90))
             )
             context.draw(chev, at: CGPoint(x: insetRect.maxX - 7, y: insetRect.minY + 7), anchor: .topTrailing)
         }
     }
 
-    // MARK: - Pointer & Context Menu
+    // MARK: - Pointer & Overlays
 
     private func handleHover(_ phase: HoverPhase, activeTiles: [TreemapTile]) {
         switch phase {
@@ -301,6 +344,7 @@ struct TreemapCanvasView: View {
                 Button("Open Folder") { onDrillDown(target) }
             }
             if target.hasRealDiskPath {
+                Button("Quick Look") { onQuickLook(target) }
                 Button("Reveal in Finder") { onRevealInFinder(target) }
                 Button("Copy Path") { onCopyPath(target) }
                 Divider()
@@ -312,10 +356,10 @@ struct TreemapCanvasView: View {
     }
 
     @ViewBuilder
-    private func hoverHUD(for node: DiskNode, near point: CGPoint, in containerSize: CGSize) -> some View {
+    private func hoverHUD(for node: DiskNode, maxSiblingSize: Int64, near point: CGPoint, in containerSize: CGSize) -> some View {
         let share = parentNode.sizeBytes > 0 ? (Double(node.sizeBytes) / Double(parentNode.sizeBytes)) * 100.0 : 0
-        let hudW: CGFloat = 250
-        let hudH: CGFloat = 54
+        let hudW: CGFloat = 264
+        let hudH: CGFloat = colorMode == .byCategory ? 68 : 54
         let rawX = point.x + 16
         let rawY = point.y + 18
         let x = (rawX + hudW > containerSize.width - 12) ? max(12, point.x - hudW - 14) : max(12, rawX)
@@ -324,7 +368,7 @@ struct TreemapCanvasView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 2.5)
-                    .fill(AppState.tileColor(for: node.paletteIndex))
+                    .fill(colorResolver(node, maxSiblingSize))
                     .frame(width: 9, height: 9)
                 Text(node.displayName)
                     .font(.caption.weight(.semibold))
@@ -344,6 +388,11 @@ struct TreemapCanvasView: View {
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
+            if colorMode == .byCategory {
+                Text(StorageCategory.classify(node: node).label)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -355,6 +404,36 @@ struct TreemapCanvasView: View {
         )
         .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
         .offset(x: x, y: y)
+    }
+
+    @ViewBuilder
+    private func liveScanPill(progress: ScanProgress) -> some View {
+        HStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Scanning \(progress.entriesVisited.formatted()) items · \(ByteFormat.string(progress.bytesCounted))")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                Text(progress.currentPath)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 260, alignment: .leading)
+            }
+            Button("Stop") {
+                onCancelScan()
+            }
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.75), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.20), radius: 12, y: 4)
     }
 
     // MARK: - Layout Helpers

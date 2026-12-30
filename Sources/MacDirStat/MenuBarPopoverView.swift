@@ -36,28 +36,57 @@ struct MenuBarPopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Header + segmented capacity bar
+            // Header with mini ring + segmented capacity bar
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Label(state.volume.volumeName, systemImage: isLow ? "externaldrive.badge.exclamationmark" : "internaldrive")
-                        .font(.headline)
-                        .foregroundStyle(isLow ? Color.orange : Color.primary)
-                    Spacer()
-                    Text("\(ByteFormat.string(state.volume.availableBytes)) free")
-                        .font(.callout.weight(.bold).monospacedDigit())
-                        .foregroundStyle(isLow ? Color.orange : Color.primary)
+                HStack(spacing: 10) {
+                    ZStack {
+                        Circle()
+                            .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 4)
+                        Circle()
+                            .trim(from: 0, to: CGFloat(state.volume.usedFraction))
+                            .stroke(
+                                isLow ? Color.orange : Color.accentColor,
+                                style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                        Text(String(format: "%.0f%%", state.volume.usedPercent))
+                            .font(.system(size: 9, weight: .bold).monospacedDigit())
+                    }
+                    .frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(state.volume.volumeName)
+                            .font(.headline)
+                        Text("\(ByteFormat.string(state.volume.usedBytes)) used of \(ByteFormat.string(state.volume.totalBytes))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(ByteFormat.string(state.volume.availableBytes))")
+                            .font(.callout.weight(.bold).monospacedDigit())
+                            .foregroundStyle(isLow ? Color.orange : Color.primary)
+                        Text("free")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 miniSegmentedBar
 
-                HStack {
-                    Text("\(ByteFormat.string(state.volume.usedBytes)) used of \(ByteFormat.string(state.volume.totalBytes))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(String(format: "%.0f%%", state.volume.usedPercent))
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                if let delta = state.freeSpaceDeltaBytes {
+                    let gained = delta > 0
+                    HStack(spacing: 4) {
+                        Image(systemName: gained ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                            .font(.caption2)
+                            .accessibilityHidden(true)
+                        Text(gained ? "+\(ByteFormat.string(delta)) freed since last scan" : "\(ByteFormat.string(delta)) since last scan")
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                    }
+                    .foregroundStyle(gained ? Color.green : Color.orange)
                 }
             }
 
@@ -66,6 +95,7 @@ struct MenuBarPopoverView: View {
             // Top storage consumers with live hover pills & mini bars
             if let top = state.tree?.overview.children.prefix(6), !top.isEmpty {
                 let maxSize = max(Double(top.first?.sizeBytes ?? 1), 1.0)
+                let maxInt = top.first?.sizeBytes ?? 1
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text("Largest locations")
@@ -82,6 +112,7 @@ struct MenuBarPopoverView: View {
 
                     ForEach(Array(top)) { node in
                         let isHovered = (hoveredRowID == node.id)
+                        let swatch = state.color(for: node, maxSiblingSize: maxInt)
                         Button {
                             openMainWindow()
                             state.sidebarSelection = .overview
@@ -89,7 +120,7 @@ struct MenuBarPopoverView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(AppState.tileColor(for: node.paletteIndex))
+                                    .fill(swatch)
                                     .frame(width: 9, height: 9)
                                     .accessibilityHidden(true)
 
@@ -99,9 +130,8 @@ struct MenuBarPopoverView: View {
 
                                 Spacer(minLength: 6)
 
-                                // Subtle relative size capsule
                                 Capsule()
-                                    .fill(AppState.tileColor(for: node.paletteIndex).opacity(0.65))
+                                    .fill(swatch.opacity(0.65))
                                     .frame(width: max(CGFloat(Double(node.sizeBytes) / maxSize) * 34, 4), height: 4)
                                     .accessibilityHidden(true)
 
@@ -193,13 +223,14 @@ struct MenuBarPopoverView: View {
             .font(.caption)
         }
         .padding(14)
-        .frame(width: 324)
+        .frame(width: 328)
     }
 
     @ViewBuilder
     private var miniSegmentedBar: some View {
         let total = max(Double(state.volume.totalBytes), 1.0)
         let top = Array((state.tree?.overview.children ?? []).prefix(5))
+        let maxTop = top.first?.sizeBytes ?? 1
         let topSum = top.reduce(Int64(0)) { $0 + $1.sizeBytes }
         let otherUsed = max(state.volume.usedBytes - topSum, 0)
 
@@ -211,7 +242,7 @@ struct MenuBarPopoverView: View {
                     let segW = max(CGFloat(frac) * w, frac > 0.01 ? 3 : 0)
                     if segW > 0 {
                         Rectangle()
-                            .fill(AppState.tileColor(for: node.paletteIndex))
+                            .fill(state.color(for: node, maxSiblingSize: maxTop))
                             .frame(width: segW)
                     }
                 }

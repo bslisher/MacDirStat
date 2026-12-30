@@ -6,6 +6,7 @@ struct StorageBreakdownBar: View {
     let volume: VolumeMetrics
     let overviewChildren: [DiskNode]
     let hoveredNode: DiskNode?
+    let colorResolver: (DiskNode) -> Color
     let onSelectNode: (DiskNode) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,7 +30,7 @@ struct StorageBreakdownBar: View {
                         if segW > 0 {
                             let isHighlighted = (hoveredNode?.id == node.id)
                             Rectangle()
-                                .fill(AppState.tileColor(for: node.paletteIndex).opacity(isHighlighted ? 1.0 : 0.86))
+                                .fill(colorResolver(node).opacity(isHighlighted ? 1.0 : 0.86))
                                 .frame(width: segW)
                                 .help("\(node.displayName) — \(ByteFormat.string(node.sizeBytes))")
                                 .onTapGesture {
@@ -62,7 +63,6 @@ struct StorageBreakdownBar: View {
             .accessibilityLabel("Storage breakdown")
             .accessibilityValue("\(ByteFormat.string(volume.availableBytes)) available of \(ByteFormat.string(volume.totalBytes))")
 
-            // Compact color-coded legend row
             HStack(spacing: 14) {
                 ForEach(topSegments.prefix(5)) { node in
                     Button {
@@ -70,7 +70,7 @@ struct StorageBreakdownBar: View {
                     } label: {
                         HStack(spacing: 5) {
                             Circle()
-                                .fill(AppState.tileColor(for: node.paletteIndex))
+                                .fill(colorResolver(node))
                                 .frame(width: 7, height: 7)
                                 .accessibilityHidden(true)
                             Text(node.displayName)
@@ -106,43 +106,61 @@ struct StorageBreakdownBar: View {
     }
 }
 
-/// Compact circular storage gauge for the top of the macOS sidebar.
+/// Compact circular storage gauge + optional delta badge for the top of the macOS sidebar.
 struct SidebarCapacityCard: View {
     let volume: VolumeMetrics
     let isLowSpace: Bool
+    let freeDeltaBytes: Int64?
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 5)
-                Circle()
-                    .trim(from: 0, to: CGFloat(volume.usedFraction))
-                    .stroke(
-                        isLowSpace ? Color.orange : Color.accentColor,
-                        style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                Text(String(format: "%.0f%%", volume.usedPercent))
-                    .font(.system(size: 10.5, weight: .bold).monospacedDigit())
-                    .foregroundStyle(isLowSpace ? Color.orange : Color.primary)
-            }
-            .frame(width: 40, height: 40)
-            .accessibilityLabel("Disk usage")
-            .accessibilityValue("\(Int(volume.usedPercent)) percent used")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .stroke(Color(nsColor: .separatorColor).opacity(0.55), lineWidth: 5)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(volume.usedFraction))
+                        .stroke(
+                            isLowSpace ? Color.orange : Color.accentColor,
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                    Text(String(format: "%.0f%%", volume.usedPercent))
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(isLowSpace ? Color.orange : Color.primary)
+                }
+                .frame(width: 40, height: 40)
+                .accessibilityLabel("Disk usage")
+                .accessibilityValue("\(Int(volume.usedPercent)) percent used")
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(volume.volumeName)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text("\(ByteFormat.string(volume.availableBytes)) free")
-                    .font(.callout.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isLowSpace ? Color.orange : Color.primary)
-                Text("of \(ByteFormat.string(volume.totalBytes))")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(volume.volumeName)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Text("\(ByteFormat.string(volume.availableBytes)) free")
+                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(isLowSpace ? Color.orange : Color.primary)
+                    Text("of \(ByteFormat.string(volume.totalBytes))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+
+            if let delta = freeDeltaBytes {
+                let gained = delta > 0
+                HStack(spacing: 4) {
+                    Image(systemName: gained ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                        .font(.caption2)
+                        .accessibilityHidden(true)
+                    Text(gained ? "+\(ByteFormat.string(delta)) freed since scan" : "\(ByteFormat.string(delta)) since scan")
+                        .font(.caption2.weight(.medium).monospacedDigit())
+                }
+                .foregroundStyle(gained ? Color.green : Color.orange)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background((gained ? Color.green : Color.orange).opacity(0.12), in: Capsule())
+            }
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 4)

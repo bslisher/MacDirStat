@@ -47,6 +47,7 @@ public final class DiskScanner: @unchecked Sendable {
     public func scan(
         rootPath: String = "/System/Volumes/Data",
         minSizeBytes: Int64 = 4_000_000,
+        previousAvailableBytes: Int64? = nil,
         onProgress: @escaping @Sendable (ScanProgress) -> Void
     ) async throws -> DiskSnapshot {
         cancelBox.pointee = 0
@@ -144,6 +145,7 @@ public final class DiskScanner: @unchecked Sendable {
                     homePath: homePath,
                     minSizeBytes: minSizeBytes,
                     volume: volume,
+                    previousAvailableBytes: previousAvailableBytes,
                     simulatorLabels: simLabels,
                     entries: entries
                 )

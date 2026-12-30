@@ -437,6 +437,7 @@
         </div>
         <div class="win-actions">
           <button id="btn-back" class="mini-btn" style="display:none;">← Back</button>
+          <button id="btn-mode" class="mini-btn" title="Switch color mode">Mode: Folders</button>
           <button id="btn-clean" class="mini-btn mini-btn-accent">Simulate Cleanup ✨</button>
         </div>
       </div>
@@ -572,6 +573,26 @@
 
     let isClean = false;
     let stack = [];
+    const modes = ["Folders", "Categories", "Heat Map"];
+    let modeIdx = 0;
+
+    function colorFor(item, maxSize) {
+      if (modeIdx === 0) return item.color;
+      if (modeIdx === 1) {
+        const n = item.name.toLowerCase();
+        if (n.includes("sim") || n.includes("android") || n.includes("runtime")) return "#007aff";
+        if (n.includes("worktree") || n.includes("code") || n.includes("node_modules") || n.includes("gradle") || n.includes(".next")) return "#8b5cf6";
+        if (n.includes("docker") || n.includes("database")) return "#4f46e5";
+        if (n.includes("logic") || n.includes("deleted") || n.includes("hugging")) return "#f97316";
+        return "#0d9488";
+      }
+      const r = item.size / (maxSize || 1);
+      if (r >= 0.72) return "#ef4444";
+      if (r >= 0.45) return "#f97316";
+      if (r >= 0.25) return "#eab308";
+      if (r >= 0.12) return "#0d9488";
+      return "#007aff";
+    }
 
     function squarify(items, x, y, w, h) {
       const sorted = [...items].sort((a, b) => b.size - a.size);
@@ -627,6 +648,7 @@
       const layout = squarify(current, 4, 4, rect.width - 8, rect.height - 8);
       el.innerHTML = "";
 
+      const maxSize = Math.max(...current.map(i => i.size), 1);
       layout.forEach(({ item, x, y, w, h }) => {
         const d = document.createElement("div");
         d.className = "tile";
@@ -634,7 +656,7 @@
         d.style.top = y + "px";
         d.style.width = Math.max(w - 2, 0) + "px";
         d.style.height = Math.max(h - 2, 0) + "px";
-        d.style.background = item.color;
+        d.style.background = colorFor(item, maxSize);
         if (w > 64 && h > 34) {
           d.innerHTML = `<div class="tile-name">${item.name}</div><div class="tile-size">${item.size.toFixed(1)} GB</div>` +
             (w > 130 && h > 78 && item.quip ? `<div class="tile-quips">${item.quip}</div>` : "");
@@ -682,6 +704,11 @@
     }
 
     document.getElementById("btn-back").onclick = () => { stack.pop(); render(); };
+    document.getElementById("btn-mode").onclick = () => {
+      modeIdx = (modeIdx + 1) % modes.length;
+      document.getElementById("btn-mode").textContent = "Mode: " + modes[modeIdx];
+      render();
+    };
     document.getElementById("btn-clean").onclick = () => { stack = []; isClean = !isClean; render(); };
     document.getElementById("copy-btn").onclick = () => {
       navigator.clipboard.writeText(document.getElementById("install-cmd").textContent);

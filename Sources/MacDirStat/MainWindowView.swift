@@ -24,7 +24,7 @@ struct MainWindowView: View {
 
         NavigationSplitView {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 215, ideal: 242, max: 300)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 246, max: 300)
         } detail: {
             detailContent
         }
@@ -48,6 +48,16 @@ struct MainWindowView: View {
                 }
                 .disabled(!state.canGoUp)
                 .help("Go to enclosing folder (⌘↑)")
+            }
+
+            ToolbarItem(id: "colorMode", placement: .automatic) {
+                Picker("Color Mode", selection: $state.colorMode) {
+                    ForEach(TreemapColorMode.allCases) { mode in
+                        Label(mode.label, systemImage: mode.systemImage).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .help("Switch treemap color mode (⌘⇧M)")
             }
 
             ToolbarItem(id: "reveal", placement: .automatic) {
@@ -144,7 +154,11 @@ struct MainWindowView: View {
 
         List(selection: $state.sidebarSelection) {
             Section {
-                SidebarCapacityCard(volume: state.volume, isLowSpace: isLowSpace)
+                SidebarCapacityCard(
+                    volume: state.volume,
+                    isLowSpace: isLowSpace,
+                    freeDeltaBytes: state.freeSpaceDeltaBytes
+                )
             }
 
             Section("Views") {
@@ -157,12 +171,13 @@ struct MainWindowView: View {
             }
 
             if let shortcuts = state.tree?.smartShortcuts.sorted(by: { $0.sizeBytes > $1.sizeBytes }), !shortcuts.isEmpty {
+                let maxShortcut = shortcuts.first?.sizeBytes ?? 1
                 Section("Quick Jumps") {
                     ForEach(shortcuts) { node in
                         HStack(spacing: 7) {
                             Image(systemName: iconName(for: node))
                                 .font(.callout)
-                                .foregroundStyle(AppState.tileColor(for: node.paletteIndex))
+                                .foregroundStyle(state.color(for: node, maxSiblingSize: maxShortcut))
                                 .frame(width: 16)
                                 .accessibilityHidden(true)
                             Text(node.displayName)
@@ -187,13 +202,14 @@ struct MainWindowView: View {
     private var detailContent: some View {
         if let activeNode = state.activeDisplayNode {
             VStack(spacing: 0) {
-                // Top Apple-style storage overview bar + breadcrumbs
                 VStack(spacing: 10) {
                     if let overview = state.tree?.overview {
+                        let maxTop = overview.children.first?.sizeBytes ?? 1
                         StorageBreakdownBar(
                             volume: state.volume,
                             overviewChildren: overview.children,
                             hoveredNode: state.hoveredNode,
+                            colorResolver: { state.color(for: $0, maxSiblingSize: maxTop) },
                             onSelectNode: { node in
                                 state.navigateTo(node)
                             }
@@ -212,12 +228,18 @@ struct MainWindowView: View {
                 VSplitView {
                     TreemapCanvasView(
                         parentNode: activeNode,
+                        colorMode: state.colorMode,
+                        colorResolver: { state.color(for: $0, maxSiblingSize: $1) },
+                        isScanning: state.isScanning,
+                        scanProgress: state.scanProgress,
                         selectedNodeID: Bindable(state).selectedNodeID,
                         hoveredNode: Bindable(state).hoveredNode,
                         onDrillDown: { state.navigateTo($0) },
                         onRevealInFinder: { state.revealInFinder($0) },
+                        onQuickLook: { state.quickLook($0) },
                         onCopyPath: { state.copyPath($0) },
-                        onRequestTrash: { state.confirmMoveToTrash($0) }
+                        onRequestTrash: { state.confirmMoveToTrash($0) },
+                        onCancelScan: { state.cancelScan() }
                     )
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -225,7 +247,8 @@ struct MainWindowView: View {
 
                     VStack(spacing: 0) {
                         if let selected = state.selectedNode {
-                            selectionInspectorBar(for: selected, parentSize: activeNode.sizeBytes)
+                            let maxSib = activeNode.children.map(\.sizeBytes).max() ?? 1
+                            selectionInspectorBar(for: selected, parentSize: activeNode.sizeBytes, maxSiblingSize: maxSib)
                             Divider()
                         }
                         tableSection(for: activeNode)
@@ -308,15 +331,7 @@ struct MainWindowView: View {
 
             Spacer(minLength: 8)
 
-            if state.isScanning, let p = state.scanProgress {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Scanning \(p.entriesVisited.formatted()) items…")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            } else if let snap = state.tree?.snapshot {
+            if let snap = state.tree?.snapshot {
                 HStack(spacing: 6) {
                     Text(ByteFormat.string(activeNode.sizeBytes))
                         .font(.caption.weight(.semibold).monospacedDigit())
@@ -336,12 +351,12 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder
-    private func selectionInspectorBar(for node: DiskNode, parentSize: Int64) -> some View {
+    private func selectionInspectorBar(for node: DiskNode, parentSize: Int64, maxSiblingSize: Int64) -> some View {
         let share = parentSize > 0 ? (Double(node.sizeBytes) / Double(parentSize)) * 100.0 : 0
 
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 3.5)
-                .fill(AppState.tileColor(for: node.paletteIndex))
+                .fill(state.color(for: node, maxSiblingSize: maxSiblingSize))
                 .frame(width: 12, height: 12)
                 .accessibilityHidden(true)
 
@@ -375,7 +390,23 @@ struct MainWindowView: View {
                     .controlSize(.small)
                 }
 
+                if state.isShowingFlatList, node.parent != nil {
+                    Button {
+                        state.jumpToEnclosingFolder(of: node)
+                    } label: {
+                        Label("Show in folder", systemImage: "folder.badge.questionmark")
+                    }
+                    .controlSize(.small)
+                }
+
                 if node.hasRealDiskPath {
+                    Button {
+                        state.quickLook(node)
+                    } label: {
+                        Label("Quick Look", systemImage: "eye")
+                    }
+                    .controlSize(.small)
+
                     Button {
                         state.revealInFinder(node)
                     } label: {
@@ -408,6 +439,7 @@ struct MainWindowView: View {
     private func tableSection(for activeNode: DiskNode) -> some View {
         @Bindable var state = state
         let denom = max(Double(activeNode.sizeBytes), 1.0)
+        let maxSib = activeNode.children.map(\.sizeBytes).max() ?? 1
         let rows: [NodeRow] = activeNode.children.map { child in
             NodeRow(
                 id: child.id,
@@ -424,7 +456,7 @@ struct MainWindowView: View {
             TableColumn("Location", value: \.displayName) { row in
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                        .fill(AppState.tileColor(for: row.node.paletteIndex))
+                        .fill(state.color(for: row.node, maxSiblingSize: maxSib))
                         .frame(width: 11, height: 11)
                         .accessibilityHidden(true)
                     Image(systemName: rowIconName(for: row.node))
@@ -477,7 +509,7 @@ struct MainWindowView: View {
                             Capsule()
                                 .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.45))
                             Capsule()
-                                .fill(AppState.tileColor(for: row.node.paletteIndex))
+                                .fill(state.color(for: row.node, maxSiblingSize: maxSib))
                                 .frame(width: max(CGFloat(min(max(row.share, 0), 1)) * g.size.width, row.share > 0.005 ? 3 : 0))
                         }
                     }
@@ -506,7 +538,11 @@ struct MainWindowView: View {
                 if row.node.canDrillDown {
                     Button("Open Folder") { state.navigateTo(row.node) }
                 }
+                if state.isShowingFlatList, row.node.parent != nil {
+                    Button("Show in Enclosing Folder") { state.jumpToEnclosingFolder(of: row.node) }
+                }
                 if row.node.hasRealDiskPath {
+                    Button("Quick Look") { state.quickLook(row.node) }
                     Button("Reveal in Finder") { state.revealInFinder(row.node) }
                     Button("Copy Path") { state.copyPath(row.node) }
                     Divider()

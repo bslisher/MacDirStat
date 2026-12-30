@@ -49,6 +49,7 @@ else
   sudo ditto "$STAGE" "$DEST"
 fi
 touch "$DEST"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" >/dev/null 2>&1 || true
 
 echo "→ Launching MacDirStat…"
 open "$DEST"

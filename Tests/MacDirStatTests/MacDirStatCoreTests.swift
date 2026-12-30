@@ -101,4 +101,16 @@ struct MacDirStatCoreTests {
         #expect(ByteFormat.compactMenuBar(48_200_000_000) == "48.2 GB")
         #expect(ByteFormat.compactMenuBar(310_000_000_000) == "310 GB")
     }
+
+    @Test("StorageCategory classifies developer paths accurately")
+    func storageCategoryClassification() {
+        func makeNode(_ shortPath: String, name: String) -> DiskNode {
+            DiskNode(id: shortPath, name: name, displayName: name, fullPath: shortPath, shortPath: shortPath, sizeBytes: 100, fileCount: 1, errorCount: 0, isDirectory: true)
+        }
+        #expect(StorageCategory.classify(node: makeNode("~/Library/Developer/CoreSimulator", name: "CoreSimulator")) == .simulatorsAndEmulators)
+        #expect(StorageCategory.classify(node: makeNode("~/.t3/worktrees/app/node_modules", name: "node_modules")) == .cachesAndBuilds)
+        #expect(StorageCategory.classify(node: makeNode("~/Library/Containers/com.docker.docker", name: "com.docker.docker")) == .databasesAndImages)
+        #expect(StorageCategory.classify(node: makeNode("~/.Trash", name: ".Trash")) == .trashAndTemp)
+        #expect(StorageCategory.classify(node: makeNode("/Applications", name: "Applications")) == .appsAndSystem)
+    }
 }

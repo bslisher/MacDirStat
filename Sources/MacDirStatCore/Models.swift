@@ -96,6 +96,7 @@ public struct DiskSnapshot: Codable, Sendable {
     public let homePath: String
     public let minSizeBytes: Int64
     public let volume: VolumeMetrics
+    public let previousAvailableBytes: Int64?
     public let simulatorLabels: [String: String]
     public let entries: [DiskEntry]
 
@@ -106,6 +107,7 @@ public struct DiskSnapshot: Codable, Sendable {
         homePath: String,
         minSizeBytes: Int64,
         volume: VolumeMetrics,
+        previousAvailableBytes: Int64? = nil,
         simulatorLabels: [String: String],
         entries: [DiskEntry]
     ) {
@@ -115,8 +117,14 @@ public struct DiskSnapshot: Codable, Sendable {
         self.homePath = homePath
         self.minSizeBytes = minSizeBytes
         self.volume = volume
+        self.previousAvailableBytes = previousAvailableBytes
         self.simulatorLabels = simulatorLabels
         self.entries = entries
+    }
+
+    public var freeSpaceDeltaBytes: Int64? {
+        guard let prev = previousAvailableBytes else { return nil }
+        return volume.availableBytes - prev
     }
 }
 

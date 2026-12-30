@@ -22,6 +22,7 @@ final class AppState {
     var selectedNodeID: DiskNode.ID?
     var hoveredNode: DiskNode?
     var searchText: String = ""
+    var colorMode: TreemapColorMode = .byFolder
 
     var isScanning: Bool = false
     var scanProgress: ScanProgress?
@@ -56,6 +57,19 @@ final class AppState {
         volume = VolumeMetrics.current()
     }
 
+    /// Difference between live free space and the last scan snapshot (or previous scan).
+    var freeSpaceDeltaBytes: Int64? {
+        guard let snap = tree?.snapshot else { return nil }
+        let liveDelta = volume.availableBytes - snap.volume.availableBytes
+        if abs(liveDelta) >= 100_000_000 {
+            return liveDelta
+        }
+        if let snapDelta = snap.freeSpaceDeltaBytes, abs(snapDelta) >= 100_000_000 {
+            return snapDelta
+        }
+        return nil
+    }
+
     var activeDisplayNode: DiskNode? {
         guard let tree else { return nil }
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,6 +94,11 @@ final class AppState {
         return currentNode ?? tree.overview
     }
 
+    var isShowingFlatList: Bool {
+        guard let active = activeDisplayNode, let tree else { return false }
+        return active === tree.largestFiles || active.id.hasPrefix("__search_")
+    }
+
     var selectedNode: DiskNode? {
         guard let id = selectedNodeID, let active = activeDisplayNode else { return nil }
         return active.children.first(where: { $0.id == id })
@@ -95,6 +114,13 @@ final class AppState {
             return false
         }
         return cur.parent != nil || cur !== tree.overview
+    }
+
+    func cycleColorMode() {
+        let all = TreemapColorMode.allCases
+        if let idx = all.firstIndex(of: colorMode) {
+            colorMode = all[(idx + 1) % all.count]
+        }
     }
 
     func applySidebarSelection(_ section: SidebarSection?) {
@@ -129,6 +155,17 @@ final class AppState {
         hoveredNode = nil
     }
 
+    func jumpToEnclosingFolder(of node: DiskNode) {
+        guard let parent = node.parent else { return }
+        searchText = ""
+        if let current = currentNode, current.id != parent.id {
+            navigationHistory.append(current)
+        }
+        currentNode = parent
+        selectedNodeID = node.id
+        hoveredNode = nil
+    }
+
     func goBack() {
         guard let prev = navigationHistory.popLast() else { return }
         currentNode = prev
@@ -151,6 +188,7 @@ final class AppState {
         scanError = nil
         scanProgress = ScanProgress(entriesVisited: 0, bytesCounted: 0, currentPath: "Starting scan…")
 
+        let prevAvail = tree?.snapshot.volume.availableBytes ?? volume.availableBytes
         let activeScanner = DiskScanner()
         self.scanner = activeScanner
 
@@ -159,7 +197,8 @@ final class AppState {
             do {
                 let snapshot = try await activeScanner.scan(
                     rootPath: "/System/Volumes/Data",
-                    minSizeBytes: 4_000_000
+                    minSizeBytes: 4_000_000,
+                    previousAvailableBytes: prevAvail
                 ) { [weak self] progress in
                     Task { @MainActor [weak self] in
                         self?.scanProgress = progress
@@ -204,6 +243,12 @@ final class AppState {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    func quickLook(_ node: DiskNode) {
+        guard node.hasRealDiskPath else { return }
+        let url = URL(fileURLWithPath: node.fullPath)
+        QuickLookController.shared.preview(url: url)
+    }
+
     func copyPath(_ node: DiskNode) {
         guard node.hasRealDiskPath else { return }
         let pb = NSPasteboard.general
@@ -223,11 +268,36 @@ final class AppState {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             refreshVolume()
-            // Remove node visually from current parent until next rescan
             node.parent?.children.removeAll { $0.id == node.id }
             if selectedNodeID == node.id { selectedNodeID = nil }
         } catch {
             trashError = "Could not move “\(node.displayName)” to Trash: \(error.localizedDescription)"
+        }
+    }
+
+    /// Resolves semantic Apple system colors respecting the active `TreemapColorMode`.
+    func color(for node: DiskNode, maxSiblingSize: Int64) -> Color {
+        switch colorMode {
+        case .byFolder:
+            return Self.tileColor(for: node.paletteIndex)
+        case .byCategory:
+            switch StorageCategory.classify(node: node) {
+            case .simulatorsAndEmulators: return .blue
+            case .developerAndCode: return .purple
+            case .cachesAndBuilds: return .orange
+            case .appsAndSystem: return .teal
+            case .databasesAndImages: return .indigo
+            case .mediaAndDocs: return .pink
+            case .trashAndTemp: return .red
+            case .other: return .gray
+            }
+        case .heatMap:
+            let ratio = maxSiblingSize > 0 ? min(max(Double(node.sizeBytes) / Double(maxSiblingSize), 0), 1) : 0
+            if ratio >= 0.72 { return .red }
+            if ratio >= 0.45 { return .orange }
+            if ratio >= 0.25 { return .yellow }
+            if ratio >= 0.12 { return .teal }
+            return .blue
         }
     }
 
