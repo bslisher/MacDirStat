@@ -77,12 +77,12 @@ struct CleanupSheetView: View {
                 .keyboardShortcut(.cancelAction)
 
                 if CleanupRunner.isAvailable {
-                    Button("Refresh Preview") {
+                    Button("Refresh preview") {
                         runCleanup(apply: false)
                     }
                     .disabled(isRunning)
 
-                    Button("Run Cleanup") {
+                    Button("Run cleanup") {
                         runCleanup(apply: true)
                     }
                     .buttonStyle(.borderedProminent)

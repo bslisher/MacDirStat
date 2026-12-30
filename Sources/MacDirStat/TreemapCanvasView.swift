@@ -2,7 +2,8 @@ import AppKit
 import MacDirStatCore
 import SwiftUI
 
-/// Native SwiftUI Canvas squarified treemap with hover, selection, drill-down, and context menus.
+/// Native SwiftUI Canvas squarified treemap with cushion shading, nested mosaic sub-tiles,
+/// smart label fitting, floating hover inspection pill, and full macOS pointer interactions.
 struct TreemapCanvasView: View {
     let parentNode: DiskNode
     @Binding var selectedNodeID: DiskNode.ID?
@@ -18,6 +19,7 @@ struct TreemapCanvasView: View {
 
     @State private var lastClickID: String?
     @State private var lastClickTime: Date = .distantPast
+    @State private var hoverPoint: CGPoint?
     @State private var cachedSize: CGSize = .zero
     @State private var cachedNodeID: String = ""
     @State private var cachedChildCount: Int = 0
@@ -29,183 +31,344 @@ struct TreemapCanvasView: View {
             let activeTiles = computeTilesIfNeeded(bounds: bounds)
 
             ZStack(alignment: .topLeading) {
+                // Subtle sunken container plate behind the mosaic
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: .underPageBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 1)
+                    )
+
                 Canvas(opaque: false, rendersAsynchronously: false) { context, _ in
-                    let strokeColor = Color(nsColor: .windowBackgroundColor)
-                    let isHighContrast = (colorSchemeContrast == .increased)
-
-                    for tile in activeTiles {
-                        let insetRect = tile.rect.insetBy(dx: 1.5, dy: 1.5)
-                        guard insetRect.width > 1, insetRect.height > 1 else { continue }
-
-                        let isHovered = (hoveredNode?.id == tile.node.id)
-                        let isSelected = (selectedNodeID == tile.node.id)
-
-                        let cornerRadius: CGFloat = min(6, min(insetRect.width, insetRect.height) * 0.25)
-                        let path = Path(roundedRect: insetRect, cornerRadius: cornerRadius)
-
-                        let baseColor = AppState.tileColor(for: tile.node.paletteIndex)
-                        let fillOpacity: Double = {
-                            if isSelected { return colorScheme == .dark ? 0.86 : 0.94 }
-                            if isHovered { return colorScheme == .dark ? 0.78 : 0.88 }
-                            return colorScheme == .dark ? 0.66 : 0.84
-                        }()
-
-                        context.fill(path, with: .color(baseColor.opacity(fillOpacity)))
-                        // Subtle top darkening scrim so white labels always clear WCAG AA contrast in Light & Dark Mode
-                        if insetRect.width > 48 && insetRect.height > 22 {
-                            let scrimHeight = min(insetRect.height, insetRect.height > 38 ? 44 : 26)
-                            let scrimRect = CGRect(x: insetRect.minX, y: insetRect.minY, width: insetRect.width, height: scrimHeight)
-                            context.drawLayer { scrimCtx in
-                                scrimCtx.clip(to: path)
-                                scrimCtx.fill(
-                                    Path(scrimRect),
-                                    with: .linearGradient(
-                                        Gradient(colors: [Color.black.opacity(0.32), Color.black.opacity(0.0)]),
-                                        startPoint: CGPoint(x: scrimRect.midX, y: scrimRect.minY),
-                                        endPoint: CGPoint(x: scrimRect.midX, y: scrimRect.maxY)
-                                    )
-                                )
-                            }
-                        }
-
-                        // Subtle nested WinDirStat sub-tiles inside larger parent tiles
-                        if !tile.subTiles.isEmpty {
-                            let labelReserve: CGFloat = insetRect.height > 52 ? 34 : (insetRect.height > 32 ? 20 : 0)
-                            let subClipRect = CGRect(
-                                x: insetRect.minX + 2,
-                                y: insetRect.minY + labelReserve + 2,
-                                width: max(insetRect.width - 4, 0),
-                                height: max(insetRect.height - labelReserve - 4, 0)
-                            )
-                            if subClipRect.width > 16 && subClipRect.height > 12 {
-                                context.drawLayer { layerCtx in
-                                    layerCtx.clip(to: Path(roundedRect: subClipRect, cornerRadius: max(cornerRadius - 2, 2)))
-                                    for sub in tile.subTiles {
-                                        let sr = sub.rect.intersection(subClipRect).insetBy(dx: 0.75, dy: 0.75)
-                                        guard sr.width > 2, sr.height > 2 else { continue }
-                                        let subPath = Path(roundedRect: sr, cornerRadius: 2)
-                                        let shade: Color = (sub.shadeIndex % 2 == 0)
-                                            ? Color.white.opacity(colorScheme == .dark ? 0.11 : 0.16)
-                                            : Color.black.opacity(colorScheme == .dark ? 0.18 : 0.10)
-                                        layerCtx.fill(subPath, with: .color(shade))
-                                    }
-                                }
-                            }
-                        }
-
-                        // Border / selection ring
-                        if isSelected {
-                            context.stroke(path, with: .color(Color(nsColor: .labelColor)), lineWidth: 2.2)
-                        } else if isHovered {
-                            context.stroke(path, with: .color(Color.white.opacity(0.85)), lineWidth: 1.5)
-                        } else if isHighContrast {
-                            context.stroke(path, with: .color(strokeColor), lineWidth: 1.5)
-                        } else {
-                            context.stroke(path, with: .color(strokeColor.opacity(0.7)), lineWidth: 1)
-                        }
-
-                        // Draw legible title + size on tiles large enough to hold text cleanly
-                        if insetRect.width > 48 && insetRect.height > 22 {
-                            let pad: CGFloat = insetRect.width > 90 ? 7 : 4
-                            let maxTextW = insetRect.width - pad * 2
-                            let titleFontSize: CGFloat = insetRect.width > 180 && insetRect.height > 90 ? 13 : (insetRect.width > 110 ? 12 : 11)
-
-                            let titleText = Text(tile.node.displayName)
-                                .font(.system(size: titleFontSize, weight: .semibold))
-                                .foregroundStyle(Color.white)
-                            let resolvedTitle = context.resolve(titleText)
-
-                            context.drawLayer { textCtx in
-                                textCtx.clip(to: Path(CGRect(x: insetRect.minX + pad, y: insetRect.minY + 3, width: maxTextW, height: insetRect.height - 6)))
-                                textCtx.draw(resolvedTitle, at: CGPoint(x: insetRect.minX + pad, y: insetRect.minY + 5), anchor: .topLeading)
-
-                                if insetRect.height > 38 && insetRect.width > 60 {
-                                    let sizeText = Text(ByteFormat.string(tile.node.sizeBytes))
-                                        .font(.system(size: max(titleFontSize - 1, 10), weight: .medium).monospacedDigit())
-                                        .foregroundStyle(Color.white.opacity(0.88))
-                                    let resolvedSize = textCtx.resolve(sizeText)
-                                    textCtx.draw(resolvedSize, at: CGPoint(x: insetRect.minX + pad, y: insetRect.minY + 5 + titleFontSize + 3), anchor: .topLeading)
-                                }
-                            }
-                        }
-                    }
+                    drawAllTiles(in: &context, activeTiles: activeTiles)
                 }
+                .padding(4)
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
-                    switch phase {
-                    case .active(let location):
-                        let hit = hitTest(location, in: activeTiles)?.node
-                        if hoveredNode?.id != hit?.id {
-                            hoveredNode = hit
-                        }
-                    case .ended:
-                        hoveredNode = nil
-                    }
+                    handleHover(phase, activeTiles: activeTiles)
                 }
                 .gesture(
                     SpatialTapGesture()
                         .onEnded { value in
-                            guard let hit = hitTest(value.location, in: activeTiles) else { return }
-                            let now = Date()
-                            let isDoubleClick = (lastClickID == hit.node.id) && (now.timeIntervalSince(lastClickTime) < 0.35)
-                            lastClickID = hit.node.id
-                            lastClickTime = now
-
-                            if isDoubleClick && hit.node.canDrillDown {
-                                onDrillDown(hit.node)
-                            } else {
-                                selectedNodeID = hit.node.id
-                            }
+                            handleTap(at: value.location, activeTiles: activeTiles)
                         }
                 )
                 .contextMenu {
-                    if let target = hoveredNode ?? activeTiles.first(where: { $0.node.id == selectedNodeID })?.node {
-                        if target.canDrillDown {
-                            Button("Open Folder") {
-                                onDrillDown(target)
-                            }
-                        }
-                        if target.hasRealDiskPath {
-                            Button("Reveal in Finder") {
-                                onRevealInFinder(target)
-                            }
-                            Button("Copy Path") {
-                                onCopyPath(target)
-                            }
-                            Divider()
-                            Button("Move to Trash…", role: .destructive) {
-                                onRequestTrash(target)
-                            }
-                        }
-                    } else {
-                        Text("Click a tile to inspect")
-                    }
+                    contextMenuContent(activeTiles: activeTiles)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Disk usage treemap for \(parentNode.displayName)")
                 .accessibilityHint("Displays \(activeTiles.count) proportional storage blocks. Use the table below for full keyboard navigation.")
+
+                if let hovered = hoveredNode, let pt = hoverPoint {
+                    hoverHUD(for: hovered, near: pt, in: geo.size)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
             }
             .onAppear {
-                recompute(bounds: bounds)
+                recompute(bounds: insetBounds(geo.size))
             }
             .onChange(of: geo.size) { _, newSize in
-                recompute(bounds: CGRect(origin: .zero, size: newSize))
+                recompute(bounds: insetBounds(newSize))
             }
             .onChange(of: parentNode.id) { _, _ in
-                recompute(bounds: bounds)
+                recompute(bounds: insetBounds(geo.size))
             }
             .onChange(of: parentNode.children.count) { _, _ in
-                recompute(bounds: bounds)
+                recompute(bounds: insetBounds(geo.size))
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: parentNode.id)
         }
     }
 
+    // MARK: - Canvas Drawing
+
+    private func drawAllTiles(in context: inout GraphicsContext, activeTiles: [TreemapTile]) {
+        let isDark = (colorScheme == .dark)
+        let isHighContrast = (colorSchemeContrast == .increased)
+        let gapColor = Color(nsColor: .underPageBackgroundColor)
+
+        for tile in activeTiles {
+            drawTile(tile, in: &context, isDark: isDark, isHighContrast: isHighContrast, gapColor: gapColor)
+        }
+    }
+
+    private func drawTile(
+        _ tile: TreemapTile,
+        in context: inout GraphicsContext,
+        isDark: Bool,
+        isHighContrast: Bool,
+        gapColor: Color
+    ) {
+        let insetRect = tile.rect.insetBy(dx: 1.75, dy: 1.75)
+        guard insetRect.width > 1.5, insetRect.height > 1.5 else { return }
+
+        let isHovered = (hoveredNode?.id == tile.node.id)
+        let isSelected = (selectedNodeID == tile.node.id)
+        let isDimmed = (hoveredNode != nil && !isHovered && !isSelected)
+
+        let cornerRadius: CGFloat = min(7, min(insetRect.width, insetRect.height) * 0.22)
+        let path = Path(roundedRect: insetRect, cornerRadius: cornerRadius)
+        let baseColor = AppState.tileColor(for: tile.node.paletteIndex)
+
+        let topOpacity: Double = isSelected ? (isDark ? 0.92 : 0.96)
+            : isHovered ? (isDark ? 0.88 : 0.92)
+            : isDimmed ? (isDark ? 0.56 : 0.72)
+            : (isDark ? 0.74 : 0.86)
+        let bottomOpacity: Double = isSelected ? (isDark ? 0.78 : 0.86)
+            : isHovered ? (isDark ? 0.72 : 0.82)
+            : isDimmed ? (isDark ? 0.44 : 0.62)
+            : (isDark ? 0.58 : 0.76)
+
+        context.drawLayer { tileCtx in
+            tileCtx.clip(to: path)
+            tileCtx.fill(
+                Path(insetRect),
+                with: .linearGradient(
+                    Gradient(colors: [baseColor.opacity(topOpacity), baseColor.opacity(bottomOpacity)]),
+                    startPoint: CGPoint(x: insetRect.minX, y: insetRect.minY),
+                    endPoint: CGPoint(x: insetRect.maxX, y: insetRect.maxY)
+                )
+            )
+
+            // Soft top specular highlight
+            let sheenH = min(insetRect.height * 0.45, 56)
+            let sheenRect = CGRect(x: insetRect.minX, y: insetRect.minY, width: insetRect.width, height: sheenH)
+            tileCtx.fill(
+                Path(sheenRect),
+                with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(isHovered || isSelected ? 0.24 : 0.14), Color.white.opacity(0.0)]),
+                    startPoint: CGPoint(x: insetRect.midX, y: insetRect.minY),
+                    endPoint: CGPoint(x: insetRect.midX, y: insetRect.minY + sheenH)
+                )
+            )
+
+            // Nested mosaic sub-tiles inside larger folder blocks
+            drawSubTiles(for: tile, inside: insetRect, cornerRadius: cornerRadius, isDark: isDark, in: &tileCtx)
+
+            // Subtle top scrim behind label for WCAG AA contrast
+            if insetRect.width > 54 && insetRect.height > 24 {
+                let scrimH = min(insetRect.height, insetRect.height > 42 ? 46 : 26)
+                let scrimRect = CGRect(x: insetRect.minX, y: insetRect.minY, width: insetRect.width, height: scrimH)
+                tileCtx.fill(
+                    Path(scrimRect),
+                    with: .linearGradient(
+                        Gradient(colors: [Color.black.opacity(isDark ? 0.24 : 0.28), Color.black.opacity(0.0)]),
+                        startPoint: CGPoint(x: insetRect.midX, y: insetRect.minY),
+                        endPoint: CGPoint(x: insetRect.midX, y: insetRect.minY + scrimH)
+                    )
+                )
+            }
+
+            tileCtx.stroke(path, with: .color(Color.white.opacity(isHovered || isSelected ? 0.36 : 0.16)), lineWidth: 1.0)
+        }
+
+        // Outer border / selection ring
+        if isSelected {
+            context.stroke(path, with: .color(Color(nsColor: .labelColor)), lineWidth: 2.2)
+        } else if isHovered {
+            context.stroke(path, with: .color(Color.white.opacity(0.9)), lineWidth: 1.6)
+        } else if isHighContrast {
+            context.stroke(path, with: .color(gapColor), lineWidth: 1.5)
+        } else {
+            context.stroke(path, with: .color(gapColor.opacity(0.65)), lineWidth: 0.75)
+        }
+
+        drawTileLabel(for: tile, inside: insetRect, isHovered: isHovered, in: &context)
+    }
+
+    private func drawSubTiles(
+        for tile: TreemapTile,
+        inside insetRect: CGRect,
+        cornerRadius: CGFloat,
+        isDark: Bool,
+        in tileCtx: inout GraphicsContext
+    ) {
+        guard !tile.subTiles.isEmpty else { return }
+        let labelReserve: CGFloat = insetRect.height > 54 ? 38 : (insetRect.height > 34 ? 22 : 0)
+        let subClipRect = CGRect(
+            x: insetRect.minX + 4,
+            y: insetRect.minY + labelReserve + 3,
+            width: max(insetRect.width - 8, 0),
+            height: max(insetRect.height - labelReserve - 7, 0)
+        )
+        guard subClipRect.width > 18 && subClipRect.height > 14 else { return }
+
+        tileCtx.drawLayer { subCtx in
+            subCtx.clip(to: Path(roundedRect: subClipRect, cornerRadius: max(cornerRadius - 3, 2)))
+            for sub in tile.subTiles {
+                let sr = sub.rect.intersection(subClipRect).insetBy(dx: 0.9, dy: 0.9)
+                guard sr.width > 2.5, sr.height > 2.5 else { continue }
+                let subPath = Path(roundedRect: sr, cornerRadius: 2.5)
+                let shade: Color = (sub.shadeIndex % 2 == 0)
+                    ? Color.white.opacity(isDark ? 0.10 : 0.16)
+                    : Color.black.opacity(isDark ? 0.20 : 0.11)
+                subCtx.fill(subPath, with: .color(shade))
+                subCtx.stroke(subPath, with: .color(Color.white.opacity(0.08)), lineWidth: 0.5)
+            }
+        }
+    }
+
+    private func drawTileLabel(
+        for tile: TreemapTile,
+        inside insetRect: CGRect,
+        isHovered: Bool,
+        in context: inout GraphicsContext
+    ) {
+        guard insetRect.width > 54 && insetRect.height > 24 else { return }
+        let pad: CGFloat = insetRect.width > 96 ? 8 : 5
+        let showChevron = isHovered && tile.node.canDrillDown && insetRect.width > 82
+        let rightReserve: CGFloat = showChevron ? 16 : 0
+        let maxTextW = max(insetRect.width - pad * 2 - rightReserve, 12)
+        let titleSize: CGFloat = insetRect.width > 190 && insetRect.height > 96 ? 13.5 : (insetRect.width > 115 ? 12 : 11)
+
+        let fittedTitle = Self.fitLabel(tile.node.displayName, maxWidth: maxTextW, fontSize: titleSize)
+        let resolvedTitle = context.resolve(
+            Text(fittedTitle)
+                .font(.system(size: titleSize, weight: .semibold))
+                .foregroundStyle(Color.white)
+        )
+
+        context.drawLayer { textCtx in
+            let clipRect = CGRect(x: insetRect.minX + pad, y: insetRect.minY + 3, width: maxTextW, height: insetRect.height - 6)
+            textCtx.clip(to: Path(clipRect))
+            textCtx.draw(resolvedTitle, at: CGPoint(x: insetRect.minX + pad, y: insetRect.minY + 6), anchor: .topLeading)
+
+            if insetRect.height > 40 && insetRect.width > 64 {
+                let sharePct = parentNode.sizeBytes > 0
+                    ? (Double(tile.node.sizeBytes) / Double(parentNode.sizeBytes)) * 100.0
+                    : 0
+                let sizeLabel = insetRect.width > 155
+                    ? "\(ByteFormat.string(tile.node.sizeBytes)) · \(String(format: "%.1f%%", sharePct))"
+                    : ByteFormat.string(tile.node.sizeBytes)
+                let resolvedSize = textCtx.resolve(
+                    Text(sizeLabel)
+                        .font(.system(size: max(titleSize - 1.5, 10), weight: .medium).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.88))
+                )
+                textCtx.draw(resolvedSize, at: CGPoint(x: insetRect.minX + pad, y: insetRect.minY + 6 + titleSize + 3), anchor: .topLeading)
+            }
+        }
+
+        if showChevron {
+            let chev = context.resolve(
+                Text(Image(systemName: "chevron.right.circle.fill"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.88))
+            )
+            context.draw(chev, at: CGPoint(x: insetRect.maxX - 7, y: insetRect.minY + 7), anchor: .topTrailing)
+        }
+    }
+
+    // MARK: - Pointer & Context Menu
+
+    private func handleHover(_ phase: HoverPhase, activeTiles: [TreemapTile]) {
+        switch phase {
+        case .active(let location):
+            hoverPoint = location
+            let adjusted = CGPoint(x: location.x - 4, y: location.y - 4)
+            let hit = hitTest(adjusted, in: activeTiles)?.node
+            if hoveredNode?.id != hit?.id {
+                hoveredNode = hit
+            }
+        case .ended:
+            hoverPoint = nil
+            hoveredNode = nil
+        }
+    }
+
+    private func handleTap(at location: CGPoint, activeTiles: [TreemapTile]) {
+        let adjusted = CGPoint(x: location.x - 4, y: location.y - 4)
+        guard let hit = hitTest(adjusted, in: activeTiles) else { return }
+        let now = Date()
+        let isDoubleClick = (lastClickID == hit.node.id) && (now.timeIntervalSince(lastClickTime) < 0.35)
+        lastClickID = hit.node.id
+        lastClickTime = now
+
+        if isDoubleClick && hit.node.canDrillDown {
+            onDrillDown(hit.node)
+        } else {
+            selectedNodeID = hit.node.id
+        }
+    }
+
+    @ViewBuilder
+    private func contextMenuContent(activeTiles: [TreemapTile]) -> some View {
+        let fallbackNode = activeTiles.first(where: { $0.node.id == selectedNodeID })?.node
+        if let target = hoveredNode ?? fallbackNode {
+            if target.canDrillDown {
+                Button("Open Folder") { onDrillDown(target) }
+            }
+            if target.hasRealDiskPath {
+                Button("Reveal in Finder") { onRevealInFinder(target) }
+                Button("Copy Path") { onCopyPath(target) }
+                Divider()
+                Button("Move to Trash…", role: .destructive) { onRequestTrash(target) }
+            }
+        } else {
+            Text("Click a block to inspect")
+        }
+    }
+
+    @ViewBuilder
+    private func hoverHUD(for node: DiskNode, near point: CGPoint, in containerSize: CGSize) -> some View {
+        let share = parentNode.sizeBytes > 0 ? (Double(node.sizeBytes) / Double(parentNode.sizeBytes)) * 100.0 : 0
+        let hudW: CGFloat = 250
+        let hudH: CGFloat = 54
+        let rawX = point.x + 16
+        let rawY = point.y + 18
+        let x = (rawX + hudW > containerSize.width - 12) ? max(12, point.x - hudW - 14) : max(12, rawX)
+        let y = (rawY + hudH > containerSize.height - 12) ? max(12, point.y - hudH - 14) : max(12, rawY)
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(AppState.tileColor(for: node.paletteIndex))
+                    .frame(width: 9, height: 9)
+                Text(node.displayName)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(ByteFormat.string(node.sizeBytes))
+                    .font(.caption.weight(.bold).monospacedDigit())
+            }
+            HStack(spacing: 6) {
+                Text(node.shortPath)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(String(format: "%.1f%%", share))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(width: hudW)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.75), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
+        .offset(x: x, y: y)
+    }
+
+    // MARK: - Layout Helpers
+
+    private func insetBounds(_ size: CGSize) -> CGRect {
+        CGRect(x: 0, y: 0, width: max(size.width - 8, 0), height: max(size.height - 8, 0))
+    }
+
     private func computeTilesIfNeeded(bounds: CGRect) -> [TreemapTile] {
-        if cachedSize == bounds.size && cachedNodeID == parentNode.id && cachedChildCount == parentNode.children.count {
+        let inner = insetBounds(bounds.size)
+        if cachedSize == inner.size && cachedNodeID == parentNode.id && cachedChildCount == parentNode.children.count {
             return tiles
         }
-        return SquarifiedTreemap.layout(children: parentNode.children, in: bounds)
+        return SquarifiedTreemap.layout(children: parentNode.children, in: inner)
     }
 
     private func recompute(bounds: CGRect) {
@@ -217,5 +380,13 @@ struct TreemapCanvasView: View {
 
     private func hitTest(_ point: CGPoint, in tiles: [TreemapTile]) -> TreemapTile? {
         tiles.first(where: { $0.rect.contains(point) })
+    }
+
+    private static func fitLabel(_ text: String, maxWidth: CGFloat, fontSize: CGFloat) -> String {
+        let avgCharW = fontSize * 0.56
+        let maxChars = max(Int(floor(maxWidth / avgCharW)), 3)
+        if text.count <= maxChars { return text }
+        let cut = max(maxChars - 1, 2)
+        return String(text.prefix(cut)) + "…"
     }
 }

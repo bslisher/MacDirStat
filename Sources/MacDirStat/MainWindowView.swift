@@ -24,7 +24,7 @@ struct MainWindowView: View {
 
         NavigationSplitView {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
+                .navigationSplitViewColumnWidth(min: 215, ideal: 242, max: 300)
         } detail: {
             detailContent
         }
@@ -144,35 +144,7 @@ struct MainWindowView: View {
 
         List(selection: $state.sidebarSelection) {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: isLowSpace ? "externaldrive.badge.exclamationmark" : "internaldrive")
-                            .foregroundStyle(isLowSpace ? Color.orange : Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text(state.volume.volumeName)
-                            .font(.headline)
-                        Spacer()
-                        Text(String(format: "%.0f%%", state.volume.usedPercent))
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    ProgressView(value: state.volume.usedFraction)
-                        .tint(isLowSpace ? .orange : .accentColor)
-                        .accessibilityLabel("Disk capacity used")
-                        .accessibilityValue("\(Int(state.volume.usedPercent)) percent")
-
-                    HStack {
-                        Text("\(ByteFormat.string(state.volume.availableBytes)) free")
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(isLowSpace ? Color.orange : Color.primary)
-                        Spacer()
-                        Text("of \(ByteFormat.string(state.volume.totalBytes))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 4)
+                SidebarCapacityCard(volume: state.volume, isLowSpace: isLowSpace)
             }
 
             Section("Views") {
@@ -184,13 +156,18 @@ struct MainWindowView: View {
                     .tag(SidebarSection.largestFiles)
             }
 
-            if let shortcuts = state.tree?.smartShortcuts, !shortcuts.isEmpty {
+            if let shortcuts = state.tree?.smartShortcuts.sorted(by: { $0.sizeBytes > $1.sizeBytes }), !shortcuts.isEmpty {
                 Section("Quick Jumps") {
                     ForEach(shortcuts) { node in
-                        HStack {
-                            Label(node.displayName, systemImage: iconName(for: node))
+                        HStack(spacing: 7) {
+                            Image(systemName: iconName(for: node))
+                                .font(.callout)
+                                .foregroundStyle(AppState.tileColor(for: node.paletteIndex))
+                                .frame(width: 16)
+                                .accessibilityHidden(true)
+                            Text(node.displayName)
                                 .lineLimit(1)
-                            Spacer()
+                            Spacer(minLength: 4)
                             Text(ByteFormat.string(node.sizeBytes))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
@@ -210,7 +187,26 @@ struct MainWindowView: View {
     private var detailContent: some View {
         if let activeNode = state.activeDisplayNode {
             VStack(spacing: 0) {
-                headerStrip(for: activeNode)
+                // Top Apple-style storage overview bar + breadcrumbs
+                VStack(spacing: 10) {
+                    if let overview = state.tree?.overview {
+                        StorageBreakdownBar(
+                            volume: state.volume,
+                            overviewChildren: overview.children,
+                            hoveredNode: state.hoveredNode,
+                            onSelectNode: { node in
+                                state.navigateTo(node)
+                            }
+                        )
+                    }
+
+                    breadcrumbAndStatusStrip(for: activeNode)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+                .background(Color(nsColor: .controlBackgroundColor).opacity(0.45))
+
                 Divider()
 
                 VSplitView {
@@ -223,11 +219,18 @@ struct MainWindowView: View {
                         onCopyPath: { state.copyPath($0) },
                         onRequestTrash: { state.confirmMoveToTrash($0) }
                     )
-                    .padding(10)
-                    .frame(minHeight: 210, idealHeight: 360)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 230, idealHeight: 390)
 
-                    tableSection(for: activeNode)
-                        .frame(minHeight: 160, idealHeight: 250)
+                    VStack(spacing: 0) {
+                        if let selected = state.selectedNode {
+                            selectionInspectorBar(for: selected, parentSize: activeNode.sizeBytes)
+                            Divider()
+                        }
+                        tableSection(for: activeNode)
+                    }
+                    .frame(minHeight: 170, idealHeight: 260)
                 }
             }
             .background(Color(nsColor: .windowBackgroundColor))
@@ -248,7 +251,7 @@ struct MainWindowView: View {
                         .truncationMode(.middle)
                         .frame(maxWidth: 460)
                 }
-                Button("Stop Scan") {
+                Button("Stop scan") {
                     state.cancelScan()
                 }
             }
@@ -259,7 +262,7 @@ struct MainWindowView: View {
             } description: {
                 Text("Scan your internal drive to map storage by folder, Xcode simulators, and developer caches.")
             } actions: {
-                Button("Scan Drive") {
+                Button("Scan drive") {
                     state.startScan()
                 }
                 .buttonStyle(.borderedProminent)
@@ -269,27 +272,33 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder
-    private func headerStrip(for activeNode: DiskNode) -> some View {
-        HStack(spacing: 12) {
-            // Breadcrumbs
+    private func breadcrumbAndStatusStrip(for activeNode: DiskNode) -> some View {
+        HStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     let crumbs = breadcrumbs(for: activeNode)
                     ForEach(Array(crumbs.enumerated()), id: \.element.id) { index, crumb in
                         if index > 0 {
                             Image(systemName: "chevron.right")
-                                .font(.caption2)
+                                .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(.tertiary)
                                 .accessibilityHidden(true)
                         }
+                        let isCurrent = (crumb.id == activeNode.id)
                         Button {
-                            if crumb.id != activeNode.id {
+                            if !isCurrent {
                                 state.navigateTo(crumb)
                             }
                         } label: {
                             Text(crumb.displayName)
-                                .font(.callout.weight(crumb.id == activeNode.id ? .semibold : .regular))
-                                .foregroundStyle(crumb.id == activeNode.id ? Color.primary : Color.secondary)
+                                .font(.callout.weight(isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? Color.primary : Color.secondary)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(
+                                    isCurrent ? Color.primary.opacity(0.07) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                )
                         }
                         .buttonStyle(.plain)
                         .frame(minHeight: 28)
@@ -297,7 +306,7 @@ struct MainWindowView: View {
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             if state.isScanning, let p = state.scanProgress {
                 HStack(spacing: 6) {
@@ -307,29 +316,92 @@ struct MainWindowView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-            } else if let hovered = state.hoveredNode {
+            } else if let snap = state.tree?.snapshot {
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(AppState.tileColor(for: hovered.paletteIndex))
-                        .frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(hovered.shortPath)
+                    Text(ByteFormat.string(activeNode.sizeBytes))
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text("\(activeNode.fileCount.formatted()) files")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text("Scanned \(snap.scannedAt.formatted(.relative(presentation: .named)))")
                         .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func selectionInspectorBar(for node: DiskNode, parentSize: Int64) -> some View {
+        let share = parentSize > 0 ? (Double(node.sizeBytes) / Double(parentSize)) * 100.0 : 0
+
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 3.5)
+                .fill(AppState.tileColor(for: node.paletteIndex))
+                .frame(width: 12, height: 12)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(node.displayName)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                    Text("\(ByteFormat.string(node.sizeBytes)) (\(String(format: "%.1f%%", share)))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                if !node.shortPath.isEmpty {
+                    Text(node.shortPath)
+                        .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .frame(maxWidth: 320, alignment: .trailing)
-                    Text(ByteFormat.string(hovered.sizeBytes))
-                        .font(.caption.weight(.semibold).monospacedDigit())
                 }
-            } else if let snap = state.tree?.snapshot {
-                Text("\(ByteFormat.string(activeNode.sizeBytes)) · Scanned \(snap.scannedAt.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                if node.canDrillDown {
+                    Button {
+                        state.navigateTo(node)
+                    } label: {
+                        Label("Open", systemImage: "arrow.right.circle")
+                    }
+                    .controlSize(.small)
+                }
+
+                if node.hasRealDiskPath {
+                    Button {
+                        state.revealInFinder(node)
+                    } label: {
+                        Label("Finder", systemImage: "folder")
+                    }
+                    .controlSize(.small)
+
+                    Button {
+                        state.copyPath(node)
+                    } label: {
+                        Label("Copy path", systemImage: "doc.on.doc")
+                    }
+                    .controlSize(.small)
+
+                    Button(role: .destructive) {
+                        state.confirmMoveToTrash(node)
+                    } label: {
+                        Label("Trash", systemImage: "trash")
+                    }
+                    .controlSize(.small)
+                }
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.65))
     }
 
     @ViewBuilder
@@ -351,16 +423,18 @@ struct MainWindowView: View {
         Table(rows, selection: $state.selectedNodeID, sortOrder: $sortOrder) {
             TableColumn("Location", value: \.displayName) { row in
                 HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                         .fill(AppState.tileColor(for: row.node.paletteIndex))
-                        .frame(width: 10, height: 10)
+                        .frame(width: 11, height: 11)
                         .accessibilityHidden(true)
-                    Image(systemName: row.node.isDirectory ? "folder.fill" : "doc")
-                        .font(.caption)
+                    Image(systemName: rowIconName(for: row.node))
+                        .font(.callout)
                         .foregroundStyle(.secondary)
+                        .frame(width: 15)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.displayName)
+                            .font(.body.weight(row.node.isDirectory ? .medium : .regular))
                             .lineLimit(1)
                         if row.shortPath != row.displayName && !row.shortPath.isEmpty {
                             Text(row.shortPath)
@@ -372,6 +446,13 @@ struct MainWindowView: View {
                     }
                 }
                 .contentShape(Rectangle())
+                .onHover { inside in
+                    if inside {
+                        state.hoveredNode = row.node
+                    } else if state.hoveredNode?.id == row.node.id {
+                        state.hoveredNode = nil
+                    }
+                }
                 .onTapGesture(count: 2) {
                     if row.node.canDrillDown {
                         state.navigateTo(row.node)
@@ -380,28 +461,36 @@ struct MainWindowView: View {
                     }
                 }
             }
-            .width(min: 220, ideal: 360)
+            .width(min: 240, ideal: 380)
 
             TableColumn("On Disk", value: \.sizeBytes) { row in
                 Text(ByteFormat.string(row.sizeBytes))
-                    .font(.body.monospacedDigit())
+                    .font(.body.weight(.medium).monospacedDigit())
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 80, ideal: 100, max: 130)
+            .width(min: 84, ideal: 100, max: 130)
 
             TableColumn("Share", value: \.share) { row in
-                HStack(spacing: 6) {
-                    ProgressView(value: min(max(row.share, 0), 1))
-                        .tint(AppState.tileColor(for: row.node.paletteIndex))
-                        .frame(width: 48)
-                        .accessibilityHidden(true)
+                HStack(spacing: 7) {
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.45))
+                            Capsule()
+                                .fill(AppState.tileColor(for: row.node.paletteIndex))
+                                .frame(width: max(CGFloat(min(max(row.share, 0), 1)) * g.size.width, row.share > 0.005 ? 3 : 0))
+                        }
+                    }
+                    .frame(width: 54, height: 6)
+                    .accessibilityHidden(true)
+
                     Text(String(format: "%.1f%%", row.share * 100))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .frame(width: 42, alignment: .trailing)
                 }
             }
-            .width(min: 100, ideal: 112, max: 130)
+            .width(min: 112, ideal: 120, max: 140)
 
             TableColumn("Files", value: \.fileCount) { row in
                 Text(row.node.isDirectory ? row.fileCount.formatted() : "1")
@@ -415,21 +504,13 @@ struct MainWindowView: View {
         .contextMenu(forSelectionType: NodeRow.ID.self) { ids in
             if let id = ids.first, let row = rows.first(where: { $0.id == id }) {
                 if row.node.canDrillDown {
-                    Button("Open Folder") {
-                        state.navigateTo(row.node)
-                    }
+                    Button("Open Folder") { state.navigateTo(row.node) }
                 }
                 if row.node.hasRealDiskPath {
-                    Button("Reveal in Finder") {
-                        state.revealInFinder(row.node)
-                    }
-                    Button("Copy Path") {
-                        state.copyPath(row.node)
-                    }
+                    Button("Reveal in Finder") { state.revealInFinder(row.node) }
+                    Button("Copy Path") { state.copyPath(row.node) }
                     Divider()
-                    Button("Move to Trash…", role: .destructive) {
-                        state.confirmMoveToTrash(row.node)
-                    }
+                    Button("Move to Trash…", role: .destructive) { state.confirmMoveToTrash(row.node) }
                 }
             }
         } primaryAction: { ids in
@@ -453,6 +534,27 @@ struct MainWindowView: View {
             trail.insert(tree.overview, at: 0)
         }
         return trail
+    }
+
+    private func rowIconName(for node: DiskNode) -> String {
+        if node.isDirectory {
+            if node.name.hasSuffix(".app") { return "app.fill" }
+            return "folder.fill"
+        }
+        let lower = node.name.lowercased()
+        if lower.hasSuffix(".dmg") || lower.hasSuffix(".iso") || lower.hasSuffix(".img") || lower.hasSuffix(".raw") || lower.hasSuffix(".qcow2") {
+            return "opticaldiscdrive"
+        }
+        if lower.hasSuffix(".sqlite") || lower.hasSuffix(".db") {
+            return "cylinder.split.1x2"
+        }
+        if lower.hasSuffix(".zip") || lower.hasSuffix(".tar") || lower.hasSuffix(".gz") {
+            return "doc.zipper"
+        }
+        if lower.hasSuffix(".mp4") || lower.hasSuffix(".mov") || lower.hasSuffix(".mkv") {
+            return "film"
+        }
+        return "doc"
     }
 
     private func iconName(for node: DiskNode) -> String {

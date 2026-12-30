@@ -28,26 +28,27 @@ struct MenuBarPopoverView: View {
     @Environment(\.openWindow) private var openWindow
     @AppStorage("macdirstat.lowSpaceThresholdGB") private var lowSpaceThresholdGB: Double = 50
 
+    @State private var hoveredRowID: String?
+
     private var isLow: Bool {
         state.volume.availableGigabytes < lowSpaceThresholdGB
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Header + live capacity
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
+            // Header + segmented capacity bar
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
                     Label(state.volume.volumeName, systemImage: isLow ? "externaldrive.badge.exclamationmark" : "internaldrive")
                         .font(.headline)
                         .foregroundStyle(isLow ? Color.orange : Color.primary)
                     Spacer()
                     Text("\(ByteFormat.string(state.volume.availableBytes)) free")
-                        .font(.callout.weight(.semibold).monospacedDigit())
+                        .font(.callout.weight(.bold).monospacedDigit())
                         .foregroundStyle(isLow ? Color.orange : Color.primary)
                 }
 
-                ProgressView(value: state.volume.usedFraction)
-                    .tint(isLow ? .orange : .accentColor)
+                miniSegmentedBar
 
                 HStack {
                     Text("\(ByteFormat.string(state.volume.usedBytes)) used of \(ByteFormat.string(state.volume.totalBytes))")
@@ -55,16 +56,17 @@ struct MenuBarPopoverView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text(String(format: "%.0f%%", state.volume.usedPercent))
-                        .font(.caption.monospacedDigit())
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
 
             Divider()
 
-            // Top storage consumers from last scan
+            // Top storage consumers with live hover pills & mini bars
             if let top = state.tree?.overview.children.prefix(6), !top.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                let maxSize = max(Double(top.first?.sizeBytes ?? 1), 1.0)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text("Largest locations")
                             .font(.caption.weight(.semibold))
@@ -76,37 +78,56 @@ struct MenuBarPopoverView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
+                    .padding(.bottom, 2)
 
                     ForEach(Array(top)) { node in
+                        let isHovered = (hoveredRowID == node.id)
                         Button {
                             openMainWindow()
                             state.sidebarSelection = .overview
                             state.navigateTo(node, recordHistory: false)
                         } label: {
                             HStack(spacing: 8) {
-                                RoundedRectangle(cornerRadius: 2.5)
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
                                     .fill(AppState.tileColor(for: node.paletteIndex))
-                                    .frame(width: 8, height: 8)
+                                    .frame(width: 9, height: 9)
                                     .accessibilityHidden(true)
+
                                 Text(node.displayName)
+                                    .font(.callout)
                                     .lineLimit(1)
-                                Spacer()
+
+                                Spacer(minLength: 6)
+
+                                // Subtle relative size capsule
+                                Capsule()
+                                    .fill(AppState.tileColor(for: node.paletteIndex).opacity(0.65))
+                                    .frame(width: max(CGFloat(Double(node.sizeBytes) / maxSize) * 34, 4), height: 4)
+                                    .accessibilityHidden(true)
+
                                 Text(ByteFormat.string(node.sizeBytes))
                                     .font(.callout.monospacedDigit())
                                     .foregroundStyle(.secondary)
+                                    .frame(minWidth: 56, alignment: .trailing)
                             }
-                            .padding(.vertical, 3)
-                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                            .padding(.horizontal, 7)
+                            .background(
+                                isHovered ? Color.primary.opacity(0.08) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .frame(minHeight: 28)
+                        .onHover { inside in
+                            hoveredRowID = inside ? node.id : (hoveredRowID == node.id ? nil : hoveredRowID)
+                        }
                     }
                 }
                 Divider()
             }
 
-            // Scan progress if running
             if state.isScanning, let p = state.scanProgress {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -115,22 +136,21 @@ struct MenuBarPopoverView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Stop") {
-                        state.cancelScan()
-                    }
-                    .controlSize(.small)
+                    Button("Stop") { state.cancelScan() }
+                        .controlSize(.small)
                 }
                 Divider()
             }
 
             // Quick actions
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Button {
                     openMainWindow()
                 } label: {
                     Label("Open MacDirStat", systemImage: "macwindow")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.borderedProminent)
                 .controlSize(.regular)
 
                 HStack(spacing: 8) {
@@ -138,7 +158,7 @@ struct MenuBarPopoverView: View {
                         openMainWindow()
                         state.startScan()
                     } label: {
-                        Label("Rescan Drive", systemImage: "arrow.clockwise")
+                        Label("Rescan", systemImage: "arrow.clockwise")
                             .frame(maxWidth: .infinity)
                     }
                     .disabled(state.isScanning)
@@ -148,7 +168,7 @@ struct MenuBarPopoverView: View {
                             openMainWindow()
                             state.showingCleanupSheet = true
                         } label: {
-                            Label("Clean Up…", systemImage: "sparkles")
+                            Label("Clean up…", systemImage: "sparkles")
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -173,7 +193,40 @@ struct MenuBarPopoverView: View {
             .font(.caption)
         }
         .padding(14)
-        .frame(width: 310)
+        .frame(width: 324)
+    }
+
+    @ViewBuilder
+    private var miniSegmentedBar: some View {
+        let total = max(Double(state.volume.totalBytes), 1.0)
+        let top = Array((state.tree?.overview.children ?? []).prefix(5))
+        let topSum = top.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        let otherUsed = max(state.volume.usedBytes - topSum, 0)
+
+        GeometryReader { geo in
+            let w = geo.size.width
+            HStack(spacing: 1) {
+                ForEach(top) { node in
+                    let frac = max(Double(node.sizeBytes) / total, 0)
+                    let segW = max(CGFloat(frac) * w, frac > 0.01 ? 3 : 0)
+                    if segW > 0 {
+                        Rectangle()
+                            .fill(AppState.tileColor(for: node.paletteIndex))
+                            .frame(width: segW)
+                    }
+                }
+                if otherUsed > 0 {
+                    Rectangle()
+                        .fill(Color.secondary.opacity(0.4))
+                        .frame(width: max(CGFloat(Double(otherUsed) / total) * w, 2))
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color(nsColor: .quaternaryLabelColor).opacity(0.35))
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .frame(height: 8)
     }
 
     private func openMainWindow() {
