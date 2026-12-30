@@ -6,12 +6,14 @@ public struct TreemapTile: Identifiable, @unchecked Sendable {
     public let id: String
     public let node: DiskNode
     public let rect: CGRect
+    public let colorIndex: Int
     public let subTiles: [TreemapSubTile]
 
-    public init(node: DiskNode, rect: CGRect, subTiles: [TreemapSubTile] = []) {
+    public init(node: DiskNode, rect: CGRect, colorIndex: Int? = nil, subTiles: [TreemapSubTile] = []) {
         self.id = node.id
         self.node = node
         self.rect = rect
+        self.colorIndex = colorIndex ?? node.paletteIndex
         self.subTiles = subTiles
     }
 }
@@ -104,9 +106,11 @@ public enum SquarifiedTreemap {
 
         let weighted = visible.enumerated().map { WeightedItem(index: $0.offset, weight: Double($0.element.sizeBytes)) }
         let rects = squarify(items: weighted, in: bounds)
+        let assignedColors = assignNonCollidingColors(nodes: visible, rects: rects)
 
-        return rects.map { lr in
+        return rects.enumerated().map { offset, lr in
             let node = visible[lr.index]
+            let colorIdx = assignedColors[offset]
             var subTiles: [TreemapSubTile] = []
             if includeSubTiles && lr.rect.width > 34 && lr.rect.height > 26 && node.children.count >= 2 {
                 // Skip single-child pass-through chains so sub-tiles show meaningful structure.
@@ -129,8 +133,68 @@ public enum SquarifiedTreemap {
                     }
                 }
             }
-            return TreemapTile(node: node, rect: lr.rect, subTiles: subTiles)
+            return TreemapTile(node: node, rect: lr.rect, colorIndex: colorIdx, subTiles: subTiles)
         }
+    }
+
+    /// Planar graph-coloring pass so touching tiles never collide onto the same hue.
+    /// Synthetic rollup tiles keep index 9 (neutral gray); real tiles cycle across 9 vibrant hues (0...8).
+    private static func assignNonCollidingColors(nodes: [DiskNode], rects: [LayoutRect]) -> [Int] {
+        let count = rects.count
+        var colors = Array(repeating: 0, count: count)
+        var usageCounts = Array(repeating: 0, count: 9)
+
+        // Precompute adjacency (sharing an edge of at least 4pt)
+        let expanded = rects.map { $0.rect.insetBy(dx: -2.5, dy: -2.5) }
+        var neighbors = Array(repeating: [Int](), count: count)
+        for i in 0..<count {
+            for j in (i + 1)..<count {
+                let inter = expanded[i].intersection(expanded[j])
+                if !inter.isNull && (inter.width > 4 || inter.height > 4) {
+                    neighbors[i].append(j)
+                    neighbors[j].append(i)
+                }
+            }
+        }
+
+        // Color largest tiles first (rects are already roughly descending by size)
+        var assigned = Array(repeating: false, count: count)
+        for i in 0..<count {
+            let node = nodes[rects[i].index]
+            if node.isSynthetic || node.paletteIndex == 9 {
+                colors[i] = 9
+                assigned[i] = true
+                continue
+            }
+
+            var forbidden = Set<Int>()
+            for n in neighbors[i] where assigned[n] {
+                forbidden.insert(colors[n])
+            }
+
+            let preferred = abs(node.paletteIndex) % 9
+            // Pick among available hues, preferring the least-used hue (with a gentle nod to preferred on ties)
+            let candidates = (0..<9).filter { !forbidden.contains($0) }
+            let chosen: Int
+            if !candidates.isEmpty {
+                chosen = candidates.min { a, b in
+                    if usageCounts[a] != usageCounts[b] {
+                        return usageCounts[a] < usageCounts[b]
+                    }
+                    let distA = (a - preferred + 9) % 9
+                    let distB = (b - preferred + 9) % 9
+                    return distA < distB
+                } ?? preferred
+            } else {
+                chosen = preferred
+            }
+
+            colors[i] = chosen
+            usageCounts[chosen] += 1
+            assigned[i] = true
+        }
+
+        return colors
     }
 
     /// Core squarified treemap algorithm operating on pre-sorted positive weights.

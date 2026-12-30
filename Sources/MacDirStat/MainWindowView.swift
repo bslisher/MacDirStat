@@ -152,15 +152,86 @@ struct MainWindowView: View {
             }
 
             Section("Views") {
-                Label("Overview", systemImage: "square.grid.2x2")
-                    .tag(SidebarSection.overview)
-                Label("All Folders", systemImage: "folder")
+                if state.isViewingInternalDrive {
+                    Label("Overview", systemImage: "square.grid.2x2")
+                        .tag(SidebarSection.overview)
+                }
+                Label(state.isViewingInternalDrive ? "All Folders" : "Scanned Folder", systemImage: "folder")
                     .tag(SidebarSection.allFolders)
                 Label("Largest Files", systemImage: "doc.text.magnifyingglass")
                     .tag(SidebarSection.largestFiles)
             }
 
-            if let shortcuts = state.tree?.smartShortcuts.sorted(by: { $0.sizeBytes > $1.sizeBytes }), !shortcuts.isEmpty {
+            Section("Locations") {
+                Button {
+                    state.switchBackToInternalDrive()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "internaldrive")
+                            .foregroundStyle(state.isViewingInternalDrive ? Color.accentColor : Color.secondary)
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
+                        Text("Macintosh HD")
+                            .fontWeight(state.isViewingInternalDrive ? .semibold : .regular)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !state.isViewingInternalDrive {
+                            Text("Switch")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                ForEach(state.externalVolumes, id: \.url) { item in
+                    let isActive = (state.activeRootPath == item.url.path)
+                    Button {
+                        state.startScan(rootPath: item.url.path)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "externaldrive.fill")
+                                .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                                .frame(width: 16)
+                                .accessibilityHidden(true)
+                            Text(item.metrics.volumeName)
+                                .fontWeight(isActive ? .semibold : .regular)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(ByteFormat.compactMenuBar(item.metrics.availableBytes))
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 24)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.isScanning)
+                }
+
+                Button {
+                    state.chooseFolderToScan()
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "folder.badge.plus")
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
+                        Text("Scan Folder…")
+                            .foregroundStyle(Color.accentColor)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 24)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(state.isScanning)
+            }
+
+            if state.isViewingInternalDrive,
+               let shortcuts = state.tree?.smartShortcuts.sorted(by: { $0.sizeBytes > $1.sizeBytes }), !shortcuts.isEmpty {
                 let maxShortcut = shortcuts.first?.sizeBytes ?? 1
                 Section("Quick Jumps") {
                     ForEach(shortcuts) { node in
@@ -219,11 +290,12 @@ struct MainWindowView: View {
                     TreemapCanvasView(
                         parentNode: activeNode,
                         colorMode: state.colorMode,
-                        colorResolver: { state.color(for: $0, maxSiblingSize: $1) },
+                        colorResolver: { state.color(for: $0, maxSiblingSize: $1, explicitColorIndex: $2) },
                         isScanning: state.isScanning,
                         scanProgress: state.scanProgress,
                         selectedNodeID: Bindable(state).selectedNodeID,
                         hoveredNode: Bindable(state).hoveredNode,
+                        onColorMapUpdated: { state.treemapColorOverrides = $0 },
                         onDrillDown: { state.navigateTo($0) },
                         onRevealInFinder: { state.revealInFinder($0) },
                         onQuickLook: { state.quickLook($0) },
@@ -473,13 +545,11 @@ struct MainWindowView: View {
                         Text(row.displayName)
                             .font(.body.weight(row.node.isDirectory ? .medium : .regular))
                             .lineLimit(1)
-                        if row.shortPath != row.displayName && !row.shortPath.isEmpty {
-                            Text(row.shortPath)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
+                        Text(row.shortPath.isEmpty ? (row.node.isDirectory ? "Folder" : "File") : row.shortPath)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
                 }
                 .contentShape(Rectangle())

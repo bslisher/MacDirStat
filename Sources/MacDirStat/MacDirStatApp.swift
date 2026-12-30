@@ -13,10 +13,24 @@ struct MacDirStatApp: App {
         }
         .defaultSize(width: 1140, height: 760)
         .commands {
-            CommandGroup(replacing: .newItem) { }
+            CommandGroup(replacing: .newItem) {
+                Button("Scan Folder…") {
+                    state.chooseFolderToScan()
+                }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(state.isScanning)
+            }
 
             CommandMenu("Scan") {
-                Button(state.isScanning ? "Stop Scan" : "Rescan Drive") {
+                Button("Scan Folder…") {
+                    state.chooseFolderToScan()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(state.isScanning)
+
+                Divider()
+
+                Button(state.isScanning ? "Stop Scan" : "Rescan Current Location") {
                     if state.isScanning {
                         state.cancelScan()
                     } else {

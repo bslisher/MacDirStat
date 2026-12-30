@@ -7,11 +7,12 @@ import SwiftUI
 struct TreemapCanvasView: View {
     let parentNode: DiskNode
     let colorMode: TreemapColorMode
-    let colorResolver: (DiskNode, Int64) -> Color
+    let colorResolver: (DiskNode, Int64, Int?) -> Color
     let isScanning: Bool
     let scanProgress: ScanProgress?
     @Binding var selectedNodeID: DiskNode.ID?
     @Binding var hoveredNode: DiskNode?
+    let onColorMapUpdated: ([String: Int]) -> Void
     let onDrillDown: (DiskNode) -> Void
     let onRevealInFinder: (DiskNode) -> Void
     let onQuickLook: (DiskNode) -> Void
@@ -139,7 +140,7 @@ struct TreemapCanvasView: View {
 
         let cornerRadius: CGFloat = min(7, min(insetRect.width, insetRect.height) * 0.22)
         let path = Path(roundedRect: insetRect, cornerRadius: cornerRadius)
-        let baseColor = colorResolver(tile.node, maxSiblingSize)
+        let baseColor = colorResolver(tile.node, maxSiblingSize, tile.colorIndex)
 
         let topOpacity: Double = isSelected ? (isDark ? 0.94 : 0.96)
             : isHovered ? (isDark ? 0.90 : 0.94)
@@ -368,7 +369,7 @@ struct TreemapCanvasView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 RoundedRectangle(cornerRadius: 2.5)
-                    .fill(colorResolver(node, maxSiblingSize))
+                    .fill(colorResolver(node, maxSiblingSize, nil))
                     .frame(width: 9, height: 9)
                 Text(node.displayName)
                     .font(.caption.weight(.semibold))
@@ -454,7 +455,14 @@ struct TreemapCanvasView: View {
         cachedSize = bounds.size
         cachedNodeID = parentNode.id
         cachedChildCount = parentNode.children.count
-        tiles = SquarifiedTreemap.layout(children: parentNode.children, in: bounds)
+        let computed = SquarifiedTreemap.layout(children: parentNode.children, in: bounds)
+        tiles = computed
+        var map: [String: Int] = [:]
+        map.reserveCapacity(computed.count)
+        for t in computed {
+            map[t.node.id] = t.colorIndex
+        }
+        onColorMapUpdated(map)
     }
 
     private func hitTest(_ point: CGPoint, in tiles: [TreemapTile]) -> TreemapTile? {

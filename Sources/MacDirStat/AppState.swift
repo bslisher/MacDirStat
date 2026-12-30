@@ -15,6 +15,8 @@ public enum SidebarSection: Hashable, Sendable {
 @Observable
 final class AppState {
     var volume: VolumeMetrics = VolumeMetrics.current()
+    var externalVolumes: [(url: URL, metrics: VolumeMetrics)] = VolumeMetrics.mountedExternalVolumes()
+    var activeRootPath: String = "/System/Volumes/Data"
     var tree: DiskTree?
     var sidebarSelection: SidebarSection? = .overview
     var currentNode: DiskNode?
@@ -23,6 +25,7 @@ final class AppState {
     var hoveredNode: DiskNode?
     var searchText: String = ""
     var colorMode: TreemapColorMode = .byFolder
+    var treemapColorOverrides: [String: Int] = [:]
 
     var isScanning: Bool = false
     var scanProgress: ScanProgress?
@@ -34,11 +37,13 @@ final class AppState {
 
     private var scanner: DiskScanner?
     private var volumeTimer: Timer?
+    private var internalTreeCache: DiskTree?
 
     init() {
         if let saved = SnapshotStore.load() {
             let built = DiskTree(snapshot: saved)
             self.tree = built
+            self.internalTreeCache = built
             self.currentNode = built.overview
         }
         startVolumePolling()
@@ -54,7 +59,39 @@ final class AppState {
     }
 
     func refreshVolume() {
-        volume = VolumeMetrics.current()
+        volume = VolumeMetrics.current(volumeURL: URL(fileURLWithPath: activeRootPath))
+        externalVolumes = VolumeMetrics.mountedExternalVolumes()
+    }
+
+    var isViewingInternalDrive: Bool {
+        activeRootPath == "/System/Volumes/Data" || activeRootPath == "/"
+    }
+
+    func switchBackToInternalDrive() {
+        activeRootPath = "/System/Volumes/Data"
+        refreshVolume()
+        if let cached = internalTreeCache {
+            tree = cached
+            sidebarSelection = .overview
+            navigationHistory.removeAll()
+            currentNode = cached.overview
+            selectedNodeID = nil
+            hoveredNode = nil
+        } else {
+            startScan(rootPath: "/System/Volumes/Data")
+        }
+    }
+
+    func chooseFolderToScan() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Scan"
+        panel.message = "Choose any folder or external drive to visualize in MacDirStat."
+        if panel.runModal() == .OK, let url = panel.url {
+            startScan(rootPath: url.path)
+        }
     }
 
     /// Difference between live free space and the last scan snapshot (or previous scan).
@@ -182,13 +219,17 @@ final class AppState {
         }
     }
 
-    func startScan() {
+    func startScan(rootPath: String? = nil) {
         guard !isScanning else { return }
+        let targetRoot = rootPath ?? activeRootPath
+        let isInternal = (targetRoot == "/System/Volumes/Data" || targetRoot == "/")
+        activeRootPath = targetRoot
         isScanning = true
         scanError = nil
         scanProgress = ScanProgress(entriesVisited: 0, bytesCounted: 0, currentPath: "Starting scan…")
 
-        let prevAvail = tree?.snapshot.volume.availableBytes ?? volume.availableBytes
+        let prevAvail = isInternal ? (internalTreeCache?.snapshot.volume.availableBytes ?? volume.availableBytes) : nil
+        let minSize: Int64 = isInternal ? 4_000_000 : 1_000_000
         let activeScanner = DiskScanner()
         self.scanner = activeScanner
 
@@ -196,25 +237,35 @@ final class AppState {
             guard let self else { return }
             do {
                 let snapshot = try await activeScanner.scan(
-                    rootPath: "/System/Volumes/Data",
-                    minSizeBytes: 4_000_000,
+                    rootPath: targetRoot,
+                    minSizeBytes: minSize,
                     previousAvailableBytes: prevAvail
                 ) { [weak self] progress in
                     Task { @MainActor [weak self] in
                         self?.scanProgress = progress
                     }
                 }
-                try? SnapshotStore.save(snapshot)
+                if isInternal {
+                    try? SnapshotStore.save(snapshot)
+                }
                 let built = DiskTree(snapshot: snapshot)
                 self.tree = built
+                if isInternal {
+                    self.internalTreeCache = built
+                }
                 self.volume = snapshot.volume
                 self.navigationHistory.removeAll()
                 self.selectedNodeID = nil
                 self.hoveredNode = nil
-                if let sel = self.sidebarSelection {
-                    self.applySidebarSelection(sel)
+                if isInternal {
+                    if let sel = self.sidebarSelection {
+                        self.applySidebarSelection(sel)
+                    } else {
+                        self.currentNode = built.overview
+                    }
                 } else {
-                    self.currentNode = built.overview
+                    self.sidebarSelection = .allFolders
+                    self.currentNode = built.root
                 }
                 self.isScanning = false
                 self.scanProgress = nil
@@ -275,11 +326,13 @@ final class AppState {
         }
     }
 
-    /// Resolves semantic Apple system colors respecting the active `TreemapColorMode`.
-    func color(for node: DiskNode, maxSiblingSize: Int64) -> Color {
+    /// Resolves semantic Apple system colors respecting the active `TreemapColorMode`
+    /// and graph-colored neighbor overrides from the active treemap layout.
+    func color(for node: DiskNode, maxSiblingSize: Int64, explicitColorIndex: Int? = nil) -> Color {
         switch colorMode {
         case .byFolder:
-            return Self.tileColor(for: node.paletteIndex)
+            let idx = explicitColorIndex ?? treemapColorOverrides[node.id] ?? node.paletteIndex
+            return Self.tileColor(for: idx)
         case .byCategory:
             switch StorageCategory.classify(node: node) {
             case .simulatorsAndEmulators: return .blue

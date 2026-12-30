@@ -67,6 +67,35 @@ public struct VolumeMetrics: Codable, Sendable, Equatable {
 
         return VolumeMetrics(totalBytes: 0, availableBytes: 0, usedBytes: 0)
     }
+
+    /// Discovers mounted external volumes under `/Volumes` (skipping internal OS/simulator mounts).
+    public static func mountedExternalVolumes() -> [(url: URL, metrics: VolumeMetrics)] {
+        let keys: [URLResourceKey] = [
+            .volumeNameKey,
+            .volumeIsInternalKey,
+            .volumeIsBrowsableKey,
+            .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey
+        ]
+        guard let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: keys,
+            options: [.skipHiddenVolumes]
+        ) else {
+            return []
+        }
+
+        var result: [(url: URL, metrics: VolumeMetrics)] = []
+        for url in urls {
+            guard url.path.hasPrefix("/Volumes/"),
+                  let vals = try? url.resourceValues(forKeys: Set(keys)),
+                  vals.volumeIsBrowsable == true,
+                  let total = vals.volumeTotalCapacity, total > 100_000_000
+            else { continue }
+            let metrics = VolumeMetrics.current(volumeURL: url)
+            result.append((url: url, metrics: metrics))
+        }
+        return result.sorted { $0.metrics.volumeName.localizedCaseInsensitiveCompare($1.metrics.volumeName) == .orderedAscending }
+    }
 }
 
 /// Compact flat record persisted in a snapshot file.
@@ -226,16 +255,26 @@ public final class DiskTree: @unchecked Sendable {
 
             let shortPath = labeler.shortPath(for: fullPath)
             let display = fullPath.isEmpty
-                ? snapshot.volume.volumeName
+                ? (snapshot.rootPath == "/System/Volumes/Data" || snapshot.rootPath == "/"
+                    ? snapshot.volume.volumeName
+                    : URL(fileURLWithPath: snapshot.rootPath).lastPathComponent)
                 : labeler.displayName(for: fullPath, fallbackName: entry.name)
             let palette = abs(Self.stableHash(shortPath)) % 9
 
+            let resolvedFullPath: String
+            if snapshot.rootPath == "/System/Volumes/Data" || snapshot.rootPath == "/" {
+                resolvedFullPath = fullPath.isEmpty ? "/" : fullPath
+            } else {
+                resolvedFullPath = fullPath.isEmpty ? snapshot.rootPath : snapshot.rootPath + fullPath
+            }
+            let resolvedShortPath = labeler.shortPath(for: resolvedFullPath)
+
             let node = DiskNode(
-                id: fullPath.isEmpty ? "__root__" : fullPath,
-                name: entry.name.isEmpty ? snapshot.volume.volumeName : entry.name,
+                id: fullPath.isEmpty ? "__root__" : resolvedFullPath,
+                name: entry.name.isEmpty ? display : entry.name,
                 displayName: display,
-                fullPath: fullPath.isEmpty ? "/" : fullPath,
-                shortPath: shortPath.isEmpty ? "/" : shortPath,
+                fullPath: resolvedFullPath,
+                shortPath: resolvedShortPath.isEmpty ? "/" : resolvedShortPath,
                 sizeBytes: entry.sizeBytes,
                 fileCount: max(entry.fileCount, entry.isDirectory ? 0 : 1),
                 errorCount: entry.errorCount,

@@ -113,4 +113,33 @@ struct MacDirStatCoreTests {
         #expect(StorageCategory.classify(node: makeNode("~/.Trash", name: ".Trash")) == .trashAndTemp)
         #expect(StorageCategory.classify(node: makeNode("/Applications", name: "Applications")) == .appsAndSystem)
     }
+
+    @Test("Treemap graph coloring prevents adjacent real tiles from sharing a hue")
+    func treemapNoAdjacentColorCollisions() {
+        let children = (0..<18).map { i in
+            DiskNode(
+                id: "node-\(i)",
+                name: "Folder \(i)",
+                displayName: "Folder \(i)",
+                fullPath: "/Folder \(i)",
+                shortPath: "/Folder \(i)",
+                sizeBytes: Int64((20 - i) * 10_000_000),
+                fileCount: 10,
+                errorCount: 0,
+                isDirectory: true,
+                paletteIndex: 0 // deliberately force every node to prefer the SAME hue!
+            )
+        }
+        let tiles = SquarifiedTreemap.layout(children: children, in: CGRect(x: 0, y: 0, width: 900, height: 420), includeSubTiles: false)
+        #expect(tiles.count == 18)
+
+        for i in 0..<tiles.count {
+            for j in (i + 1)..<tiles.count {
+                let inter = tiles[i].rect.insetBy(dx: -2, dy: -2).intersection(tiles[j].rect.insetBy(dx: -2, dy: -2))
+                if !inter.isNull && (inter.width > 4 || inter.height > 4) {
+                    #expect(tiles[i].colorIndex != tiles[j].colorIndex)
+                }
+            }
+        }
+    }
 }

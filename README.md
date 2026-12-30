@@ -40,12 +40,15 @@ cd MacDirStat
 
 | Shortcut | Action |
 |---|---|
-| `⌘R` | Rescan internal drive |
+| `⌘O` | Scan any folder or external drive |
+| `⌘R` | Rescan current location |
 | `⌘.` | Stop scan |
 | `⌘F` | Filter folders or files |
 | `⌘1` / `⌘2` / `⌘3` | Overview / All Folders / Largest Files |
+| `⌘⇧M` | Cycle color mode (Folders / Categories / Heat Map) |
 | `⌘[` | Back |
 | `⌘↑` | Enclosing folder |
+| `⌘Y` | Quick Look selected item |
 | `⌘⇧R` | Reveal selected item in Finder |
 | `⌘⇧C` | Copy path |
 | `⌘⌫` | Move selected item to Trash (with confirmation) |
