@@ -302,8 +302,10 @@ final class AppState {
     }
 
     /// Semantic palette using exclusively Apple system colors (adapts to Light/Dark/Increase Contrast).
+    /// Indices 0...8 are vibrant hues for real folders; index 9 is neutral gray reserved for synthetic rollups.
     static func tileColor(for index: Int) -> Color {
-        switch abs(index) % 10 {
+        if index == 9 { return .gray }
+        switch abs(index) % 9 {
         case 0: return .blue
         case 1: return .teal
         case 2: return .purple
@@ -312,8 +314,7 @@ final class AppState {
         case 5: return .mint
         case 6: return .pink
         case 7: return .cyan
-        case 8: return .brown
-        default: return .gray
+        default: return .green
         }
     }
 }

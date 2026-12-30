@@ -50,16 +50,6 @@ struct MainWindowView: View {
                 .help("Go to enclosing folder (⌘↑)")
             }
 
-            ToolbarItem(id: "colorMode", placement: .automatic) {
-                Picker("Color Mode", selection: $state.colorMode) {
-                    ForEach(TreemapColorMode.allCases) { mode in
-                        Label(mode.label, systemImage: mode.systemImage).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .help("Switch treemap color mode (⌘⇧M)")
-            }
-
             ToolbarItem(id: "reveal", placement: .automatic) {
                 Button {
                     if let node = state.selectedNode ?? state.currentNode {
@@ -331,21 +321,36 @@ struct MainWindowView: View {
 
             Spacer(minLength: 8)
 
-            if let snap = state.tree?.snapshot {
-                HStack(spacing: 6) {
-                    Text(ByteFormat.string(activeNode.sizeBytes))
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text("\(activeNode.fileCount.formatted()) files")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text("Scanned \(snap.scannedAt.formatted(.relative(presentation: .named)))")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
+            HStack(spacing: 10) {
+                if let snap = state.tree?.snapshot {
+                    HStack(spacing: 5) {
+                        Text(ByteFormat.string(activeNode.sizeBytes))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Text("\(activeNode.fileCount.formatted()) files")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        Text("·")
+                            .foregroundStyle(.tertiary)
+                        Text(snap.scannedAt.formatted(.relative(presentation: .named)))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
+
+                Picker("Color mode", selection: Bindable(state).colorMode) {
+                    ForEach(TreemapColorMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 214)
+                .help("Switch treemap color mode (⌘⇧M)")
             }
         }
     }
@@ -503,17 +508,18 @@ struct MainWindowView: View {
             .width(min: 84, ideal: 100, max: 130)
 
             TableColumn("Share", value: \.share) { row in
-                HStack(spacing: 7) {
+                let relativeFill = maxSib > 0 ? min(max(Double(row.sizeBytes) / Double(maxSib), 0), 1) : 0
+                HStack(spacing: 8) {
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule()
                                 .fill(Color(nsColor: .quaternaryLabelColor).opacity(0.45))
                             Capsule()
                                 .fill(state.color(for: row.node, maxSiblingSize: maxSib))
-                                .frame(width: max(CGFloat(min(max(row.share, 0), 1)) * g.size.width, row.share > 0.005 ? 3 : 0))
+                                .frame(width: max(CGFloat(relativeFill) * g.size.width, row.sizeBytes > 0 ? 4 : 0))
                         }
                     }
-                    .frame(width: 54, height: 6)
+                    .frame(width: 68, height: 6)
                     .accessibilityHidden(true)
 
                     Text(String(format: "%.1f%%", row.share * 100))
@@ -522,7 +528,7 @@ struct MainWindowView: View {
                         .frame(width: 42, alignment: .trailing)
                 }
             }
-            .width(min: 112, ideal: 120, max: 140)
+            .width(min: 124, ideal: 136, max: 160)
 
             TableColumn("Files", value: \.fileCount) { row in
                 Text(row.node.isDirectory ? row.fileCount.formatted() : "1")

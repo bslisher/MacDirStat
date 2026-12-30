@@ -228,7 +228,7 @@ public final class DiskTree: @unchecked Sendable {
             let display = fullPath.isEmpty
                 ? snapshot.volume.volumeName
                 : labeler.displayName(for: fullPath, fallbackName: entry.name)
-            let palette = abs(Self.stableHash(shortPath)) % 10
+            let palette = abs(Self.stableHash(shortPath)) % 9
 
             let node = DiskNode(
                 id: fullPath.isEmpty ? "__root__" : fullPath,
