@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MacDirStat — Find Out Which 47 Xcode Simulators Ate Your SSD</title>
+  <meta name="description" content="A free, open-source native macOS WinDirStat-style treemap visualizer & menu bar disk monitor built in SwiftUI + C.">
+  <style>
+    :root {
+      --bg: #0c0d11;
+      --surface: #15171e;
+      --surface-2: #1d202a;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f3f4f8;
+      --muted: #9aa0b0;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --warn: #f59e0b;
+      --ok: #22c55e;
+      --mono: ui-monospace, "SF Mono", Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fb;
+        --surface: #ffffff;
+        --surface-2: #eef0f6;
+        --border: rgba(15, 23, 42, 0.1);
+        --text: #0f172a;
+        --muted: #525c70;
+        --accent: #007aff;
+        --accent-soft: rgba(0, 122, 255, 0.1);
+        --warn: #d97706;
+        --ok: #16a34a;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .wrap {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #14161c;
+      padding: 3px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      grid-template-rows: 1.2fr 1fr;
+      gap: 2px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.28);
+    }
+    .brand-icon span { border-radius: 2px; display: block; }
+    .brand-icon .b1 { background: #3b82f6; }
+    .brand-icon .b2 { background: #f97316; }
+    .brand-icon .b3 { background: #14b8a6; }
+    .brand-icon .b4 { background: #a855f7; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-2); transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+    }
+    .btn-primary:hover { background: #2563eb; color: #fff; }
+
+    .hero {
+      text-align: center;
+      padding: 52px 0 36px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--warn);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0 auto 16px;
+      max-width: 780px;
+      font-size: clamp(36px, 5.8vw, 60px);
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+    }
+
+    .sub {
+      margin: 0 auto 28px;
+      max-width: 640px;
+      font-size: 18px;
+      color: var(--muted);
+    }
+
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .fine-print {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Interactive macOS Window Mockup */
+    .window {
+      margin: 36px auto 64px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.42);
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .lights {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .lights span {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .lights .r { background: #ff5f57; }
+    .lights .y { background: #febc2e; }
+    .lights .g { background: #28c840; }
+
+    .win-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .pill-warn { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+    .pill-ok { background: rgba(34, 197, 94, 0.16); color: var(--ok); }
+
+    .win-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .mini-btn {
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .mini-btn-accent { background: var(--accent); color: #fff; border-color: transparent; }
+    .mini-btn-accent:hover { background: #2563eb; color: #fff; }
+
+    .cap-bar-wrap {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12.5px;
+    }
+    .cap-track {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .cap-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #3b82f6, #f59e0b);
+      transition: width 0.5s ease;
+    }
+    .cap-fill.clean {
+      background: linear-gradient(90deg, #3b82f6, #22c55e);
+    }
+
+    .treemap {
+      position: relative;
+      width: 100%;
+      height: 390px;
+      background: var(--bg);
+      user-select: none;
+    }
+    .tile {
+      position: absolute;
+      border-radius: 6px;
+      padding: 8px 10px;
+      overflow: hidden;
+      cursor: pointer;
+      color: #fff;
+      border: 1.5px solid var(--surface);
+      transition: filter 0.12s ease, transform 0.12s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+    .tile:hover { filter: brightness(1.12); z-index: 2; }
+    .tile-name {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    }
+    .tile-size {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      opacity: 0.92;
+      margin-top: 2px;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.35);
+    }
+    .tile-quips {
+      margin-top: auto;
+      font-size: 11px;
+      opacity: 0.85;
+      line-height: 1.25;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    }
+
+    .statusbar {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .statusbar strong { color: var(--text); }
+
+    /* Feature Grid */
+    .section {
+      padding: 40px 0;
+    }
+    .section h2 {
+      font-size: 28px;
+      letter-spacing: -0.025em;
+      margin: 0 0 8px;
+    }
+    .section-sub {
+      color: var(--muted);
+      margin: 0 0 28px;
+      font-size: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Install box */
+    .install-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      margin: 20px 0 56px;
+    }
+    .code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      overflow-x: auto;
+      margin-top: 14px;
+    }
+    .code-row code { white-space: nowrap; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 48px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#">
+        <span class="brand-icon" aria-hidden="true">
+          <span class="b1"></span><span class="b2"></span>
+          <span class="b3"></span><span class="b4"></span>
+        </span>
+        MacDirStat
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a class="btn" href="https://github.com/bslisher/MacDirStat" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="eyebrow">For developers whose 1 TB MacBook has 11 GB left</div>
+      <h1>Find out which 47 Xcode simulators ate your SSD.</h1>
+      <p class="sub">
+        MacDirStat is a free, native SwiftUI + C disk visualizer and menu bar monitor.
+        No Electron. No telemetry. Just cold, hard treemap accountability for your <code>node_modules</code>.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#install">Install in 15 Seconds</a>
+        <a class="btn" href="https://github.com/bslisher/MacDirStat" target="_blank" rel="noopener">View Source on GitHub</a>
+      </div>
+      <div class="fine-print">macOS 15+ · Native SwiftUI Canvas + C <code>fts</code> scanner · MIT License · Weighs ~3 MB (ironically)</div>
+    </header>
+
+    <section class="window" aria-label="Interactive MacDirStat Demo">
+      <div class="titlebar">
+        <div class="lights" aria-hidden="true">
+          <span class="r"></span><span class="y"></span><span class="g"></span>
+        </div>
+        <div class="win-title">
+          <span id="demo-crumb">Macintosh HD — Typical Developer Horror Show</span>
+          <span id="demo-pill" class="pill pill-warn">17 GB free · 99% full</span>
+        </div>
+        <div class="win-actions">
+          <button id="btn-back" class="mini-btn" style="display:none;">← Back</button>
+          <button id="btn-clean" class="mini-btn mini-btn-accent">Simulate Cleanup ✨</button>
+        </div>
+      </div>
+
+      <div class="cap-bar-wrap">
+        <span id="cap-left" style="font-family:var(--mono);font-weight:600;">978 GB used</span>
+        <div class="cap-track"><div id="cap-fill" class="cap-fill" style="width:98%;"></div></div>
+        <span id="cap-right" style="font-family:var(--mono);color:var(--muted);">1 TB SSD</span>
+      </div>
+
+      <div id="treemap" class="treemap"></div>
+
+      <div class="statusbar">
+        <span id="status-text">Hover or click any block to inspect the crime scene.</span>
+        <span>Interactive simulation · Real app reads true APFS allocated blocks</span>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <h2>Built for how Macs actually fill up in 2026</h2>
+      <p class="section-sub">Generic disk scanners show you <code>430FF041-B523-4E03</code>. MacDirStat tells you that's your forgotten iPhone 17 simulator from November.</p>
+
+      <div class="grid">
+        <div class="card">
+          <h3>True APFS Block Accounting</h3>
+          <p>Powered by a tiny in-process C <code>fts_open</code> scanner using <code>st_blocks * 512</code>. Deduplicates hard links, skips external drives, and won't freak out over 926 GB sparse <code>Docker.raw</code> files.</p>
+        </div>
+        <div class="card">
+          <h3>Menu Bar Space Gauge</h3>
+          <p>Sits quietly in your menu bar showing live free space—turning amber when you dip below your threshold—with one-click jumps straight into your biggest folders.</p>
+        </div>
+        <div class="card">
+          <h3>Fluent in Developer Bloat</h3>
+          <p>Automatically resolves CoreSimulator UUIDs to real device names (<code>iPhone 17 · iOS 27.2</code>) and surfaces Xcode, Docker, Android AVDs, git worktrees, and caches in Quick Jumps.</p>
+        </div>
+        <div class="card">
+          <h3>Zero-Wait Relaunch</h3>
+          <p>Caches your latest scan locally so MacDirStat opens instantaneously. Rescan anytime with <code>⌘R</code> in the background while keeping your window responsive.</p>
+        </div>
+        <div class="card">
+          <h3>Native SwiftUI Canvas</h3>
+          <p>Real macOS <code>NavigationSplitView</code>, sortable multi-column <code>Table</code>, Light/Dark/Increase Contrast semantic colors, keyboard shortcuts, and right-click Reveal in Finder or Move to Trash.</p>
+        </div>
+        <div class="card">
+          <h3>Bring Your Own Cleanup Script</h3>
+          <p>Drop any script supporting <code>--dry-run</code> and <code>--apply</code> at <code>~/.local/bin/dev-disk-cleanup</code> and press <code>⌘⇧K</code> to preview and purge stale worktrees & simulators from inside the app.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="install-box">
+      <h2 style="margin:0 0 6px;font-size:24px;">Build &amp; install in one command</h2>
+      <p style="margin:0;color:var(--muted);font-size:14.5px;">Requires macOS 15+ and Xcode Command Line Tools. Compiles a release binary, generates the icon, signs it, and drops it in <code>/Applications/MacDirStat.app</code>.</p>
+      <div class="code-row">
+        <code id="install-cmd">git clone https://github.com/bslisher/MacDirStat.git &amp;&amp; cd MacDirStat &amp;&amp; ./install.sh</code>
+        <button id="copy-btn" class="mini-btn">Copy</button>
+      </div>
+    </section>
+
+    <footer>
+      <span>Made with SwiftUI, C, and mild panic at 16 GB free by <a href="https://github.com/bslisher" style="text-decoration:underline;">@bslisher</a>.</span>
+      <span>MIT Licensed · <a href="https://github.com/bslisher/MacDirStat" style="text-decoration:underline;">github.com/bslisher/MacDirStat</a></span>
+    </footer>
+  </div>
+
+  <script>
+    const dirtyData = [
+      {
+        name: "iOS Simulators", size: 151.4, color: "#007aff",
+        quip: "47 simulators from branches merged in October",
+        kids: [
+          { name: "iPhone 17 Pro (iOS 27.0)", size: 12.4, color: "#0284c7", quip: "Last booted during the Obama administration" },
+          { name: "pr-4209-qa", size: 8.3, color: "#2563eb", quip: "One-off QA simulator that moved in rent-free" },
+          { name: "18 one-off branch simulators", size: 72.7, color: "#1d4ed8", quip: "login-fix, dark-mode-v2, checkout-qa, onboarding-test…" },
+          { name: "8 bloated idle standard sims", size: 48.9, color: "#3b82f6", quip: "Each grew to 6 GB of Apple Intelligence caches" },
+          { name: "Booted iPhone 17 (27.2)", size: 9.1, color: "#0ea5e9", quip: "The one simulator you actually use" }
+        ]
+      },
+      {
+        name: "Git Worktrees", size: 117.6, color: "#8b5cf6",
+        quip: "376 worktrees · 56 copies of node_modules",
+        kids: [
+          { name: "56× node_modules", size: 68.4, color: "#7c3aed", quip: "Every left-pad descendant on Earth, ×56" },
+          { name: "Gradle & Swift build/", size: 22.8, color: "#6d28d9", quip: "Rebuilt from scratch 140 times" },
+          { name: ".next caches", size: 8.6, color: "#9333ea", quip: "Next.js keeping receipts" },
+          { name: "Active worktrees", size: 17.8, color: "#a855f7", quip: "Actually in use right now" }
+        ]
+      },
+      {
+        name: "iOS & watchOS Runtimes", size: 44.9, color: "#0d9488",
+        quip: "Five simulator OS images (you don't build watchOS apps)"
+      },
+      {
+        name: "Docker.raw", size: 38.3, color: "#0284c7",
+        quip: "17.6 GB is an unattached Oracle DB volume from 4 months ago"
+      },
+      {
+        name: "Android Emulators", size: 36.9, color: "#16a34a",
+        quip: "API 27 is old enough to attend second grade"
+      },
+      {
+        name: "Logic Sound Library", size: 24.1, color: "#ea580c",
+        quip: "You don't even have Logic Pro installed"
+      },
+      {
+        name: "Deleted Apps' Leftovers", size: 15.9, color: "#e11d48",
+        quip: "Uninstalled apps politely left 2.8 GB local LLMs behind"
+      },
+      {
+        name: "HuggingFace & Ollama", size: 15.0, color: "#6366f1",
+        quip: "Three TTS models you tested for 4 minutes in August"
+      },
+      {
+        name: "Database Snapshot", size: 19.4, color: "#d97706",
+        quip: "A one-off SQLite dump sitting in a scratch folder"
+      },
+      {
+        name: "Actual Code You Wrote", size: 2.1, color: "#64748b",
+        quip: "Somehow the smallest rectangle on your 1 TB Mac"
+      }
+    ];
+
+    const cleanData = [
+      { name: "Active Worktrees & Dev", size: 48.0, color: "#8b5cf6", quip: "Only the branches you're actually working on" },
+      { name: "Applications", size: 46.2, color: "#ea580c", quip: "Apps you actually still open" },
+      { name: "iCloud Drive", size: 39.4, color: "#db2777", quip: "Documents & photos" },
+      { name: "iOS 27.2 Runtimes", size: 33.2, color: "#0d9488", quip: "Just the runtimes you need" },
+      { name: "Active iOS Simulators", size: 30.1, color: "#007aff", quip: "Trimmed from 151.4 GB" },
+      { name: "Android API 36", size: 18.0, color: "#16a34a", quip: "Your running emulator + 1 recent AVD" },
+      { name: "Docker (Supabase)", size: 10.2, color: "#0284c7", quip: "Zero reclaimable volumes" },
+      { name: "Actual Code You Wrote", size: 2.1, color: "#64748b", quip: "Finally visible without a microscope" }
+    ];
+
+    let isClean = false;
+    let stack = [];
+
+    function squarify(items, x, y, w, h) {
+      const sorted = [...items].sort((a, b) => b.size - a.size);
+      const total = sorted.reduce((s, i) => s + i.size, 0);
+      const scale = (w * h) / (total || 1);
+      const rem = sorted.map(i => ({ item: i, area: i.size * scale }));
+      const out = [];
+      let rx = x, ry = y, rw = w, rh = h, idx = 0;
+
+      function worst(row, sum, side) {
+        const mn = Math.min(...row.map(r => r.area));
+        const mx = Math.max(...row.map(r => r.area));
+        return Math.max((side * side * mx) / (sum * sum), (sum * sum) / (side * side * mn));
+      }
+
+      while (idx < rem.length && rw > 1 && rh > 1) {
+        const side = Math.min(rw, rh);
+        const row = [rem[idx++]];
+        let sum = row[0].area;
+        while (idx < rem.length) {
+          const next = rem[idx];
+          if (worst([...row, next], sum + next.area, side) <= worst(row, sum, side)) {
+            row.push(next); sum += next.area; idx++;
+          } else break;
+        }
+        if (rw >= rh) {
+          const sw = Math.min(sum / rh, rw);
+          let cy = ry;
+          row.forEach((r, i) => {
+            const ch = i === row.length - 1 ? Math.max(ry + rh - cy, 0) : r.area / Math.max(sw, 0.1);
+            out.push({ item: r.item, x: rx, y: cy, w: sw, h: ch });
+            cy += ch;
+          });
+          rx += sw; rw -= sw;
+        } else {
+          const sh = Math.min(sum / rw, rh);
+          let cx = rx;
+          row.forEach((r, i) => {
+            const cw = i === row.length - 1 ? Math.max(rx + rw - cx, 0) : r.area / Math.max(sh, 0.1);
+            out.push({ item: r.item, x: cx, y: ry, w: cw, h: sh });
+            cx += cw;
+          });
+          ry += sh; rh -= sh;
+        }
+      }
+      return out;
+    }
+
+    function render() {
+      const el = document.getElementById("treemap");
+      const current = stack.length ? stack[stack.length - 1].kids : (isClean ? cleanData : dirtyData);
+      const rect = el.getBoundingClientRect();
+      const layout = squarify(current, 4, 4, rect.width - 8, rect.height - 8);
+      el.innerHTML = "";
+
+      layout.forEach(({ item, x, y, w, h }) => {
+        const d = document.createElement("div");
+        d.className = "tile";
+        d.style.left = x + "px";
+        d.style.top = y + "px";
+        d.style.width = Math.max(w - 2, 0) + "px";
+        d.style.height = Math.max(h - 2, 0) + "px";
+        d.style.background = item.color;
+        if (w > 64 && h > 34) {
+          d.innerHTML = `<div class="tile-name">${item.name}</div><div class="tile-size">${item.size.toFixed(1)} GB</div>` +
+            (w > 130 && h > 78 && item.quip ? `<div class="tile-quips">${item.quip}</div>` : "");
+        }
+        d.onmouseenter = () => {
+          document.getElementById("status-text").innerHTML =
+            `<strong>${item.name}</strong> (${item.size.toFixed(1)} GB) — ${item.quip || ""}` +
+            (item.kids ? " <em>(Click to drill in)</em>" : "");
+        };
+        d.onclick = () => {
+          if (item.kids) {
+            stack.push(item);
+            render();
+          }
+        };
+        el.appendChild(d);
+      });
+
+      const backBtn = document.getElementById("btn-back");
+      backBtn.style.display = stack.length ? "inline-block" : "none";
+      const crumb = document.getElementById("demo-crumb");
+      crumb.textContent = stack.length
+        ? `Macintosh HD › ${stack.map(s => s.name).join(" › ")}`
+        : (isClean ? "Macintosh HD — After MacDirStat + Cleanup" : "Macintosh HD — Typical Developer Horror Show");
+
+      const pill = document.getElementById("demo-pill");
+      const fill = document.getElementById("cap-fill");
+      const capLeft = document.getElementById("cap-left");
+      const cleanBtn = document.getElementById("btn-clean");
+      if (isClean) {
+        pill.textContent = "333 GB free · 66% full";
+        pill.className = "pill pill-ok";
+        fill.style.width = "66%";
+        fill.classList.add("clean");
+        capLeft.textContent = "662 GB used";
+        cleanBtn.textContent = "Restore Chaos ↺";
+      } else {
+        pill.textContent = "17 GB free · 99% full";
+        pill.className = "pill pill-warn";
+        fill.style.width = "98%";
+        fill.classList.remove("clean");
+        capLeft.textContent = "978 GB used";
+        cleanBtn.textContent = "Simulate Cleanup ✨";
+      }
+    }
+
+    document.getElementById("btn-back").onclick = () => { stack.pop(); render(); };
+    document.getElementById("btn-clean").onclick = () => { stack = []; isClean = !isClean; render(); };
+    document.getElementById("copy-btn").onclick = () => {
+      navigator.clipboard.writeText(document.getElementById("install-cmd").textContent);
+      const b = document.getElementById("copy-btn");
+      b.textContent = "Copied!";
+      setTimeout(() => b.textContent = "Copy", 1500);
+    };
+
+    window.addEventListener("resize", render);
+    render();
+  </script>
+</body>
+</html>

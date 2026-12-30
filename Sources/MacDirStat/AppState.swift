@@ -1,0 +1,249 @@
+import AppKit
+import Foundation
+import MacDirStatCore
+import Observation
+import SwiftUI
+
+public enum SidebarSection: Hashable, Sendable {
+    case overview
+    case allFolders
+    case largestFiles
+    case shortcut(String) // shortPath
+}
+
+@MainActor
+@Observable
+final class AppState {
+    var volume: VolumeMetrics = VolumeMetrics.current()
+    var tree: DiskTree?
+    var sidebarSelection: SidebarSection? = .overview
+    var currentNode: DiskNode?
+    var navigationHistory: [DiskNode] = []
+    var selectedNodeID: DiskNode.ID?
+    var hoveredNode: DiskNode?
+    var searchText: String = ""
+
+    var isScanning: Bool = false
+    var scanProgress: ScanProgress?
+    var scanError: String?
+
+    var showingCleanupSheet: Bool = false
+    var pendingTrashNode: DiskNode?
+    var trashError: String?
+
+    private var scanner: DiskScanner?
+    private var volumeTimer: Timer?
+
+    init() {
+        if let saved = SnapshotStore.load() {
+            let built = DiskTree(snapshot: saved)
+            self.tree = built
+            self.currentNode = built.overview
+        }
+        startVolumePolling()
+    }
+
+    func startVolumePolling() {
+        volumeTimer?.invalidate()
+        volumeTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshVolume()
+            }
+        }
+    }
+
+    func refreshVolume() {
+        volume = VolumeMetrics.current()
+    }
+
+    var activeDisplayNode: DiskNode? {
+        guard let tree else { return nil }
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            let hits = tree.search(query: trimmed)
+            let total = hits.reduce(Int64(0)) { $0 + $1.sizeBytes }
+            return DiskNode(
+                id: "__search_\(trimmed)__",
+                name: "Search: \(trimmed)",
+                displayName: "Search: “\(trimmed)”",
+                fullPath: "",
+                shortPath: "\(hits.count) matches",
+                sizeBytes: total,
+                fileCount: Int64(hits.count),
+                errorCount: 0,
+                isDirectory: true,
+                isSynthetic: true,
+                paletteIndex: 0,
+                children: hits
+            )
+        }
+        return currentNode ?? tree.overview
+    }
+
+    var selectedNode: DiskNode? {
+        guard let id = selectedNodeID, let active = activeDisplayNode else { return nil }
+        return active.children.first(where: { $0.id == id })
+    }
+
+    var canGoBack: Bool {
+        !navigationHistory.isEmpty
+    }
+
+    var canGoUp: Bool {
+        guard let cur = currentNode, let tree else { return false }
+        if cur === tree.overview || cur === tree.largestFiles || cur === tree.root {
+            return false
+        }
+        return cur.parent != nil || cur !== tree.overview
+    }
+
+    func applySidebarSelection(_ section: SidebarSection?) {
+        guard let tree, let section else { return }
+        searchText = ""
+        selectedNodeID = nil
+        hoveredNode = nil
+        navigationHistory.removeAll()
+        switch section {
+        case .overview:
+            currentNode = tree.overview
+        case .allFolders:
+            currentNode = tree.root
+        case .largestFiles:
+            currentNode = tree.largestFiles
+        case .shortcut(let shortPath):
+            currentNode = tree.byPath[shortPath] ?? tree.overview
+        }
+    }
+
+    func navigateTo(_ node: DiskNode, recordHistory: Bool = true) {
+        guard node.canDrillDown else {
+            selectedNodeID = node.id
+            return
+        }
+        if recordHistory, let current = currentNode, current.id != node.id {
+            navigationHistory.append(current)
+        }
+        searchText = ""
+        currentNode = node
+        selectedNodeID = nil
+        hoveredNode = nil
+    }
+
+    func goBack() {
+        guard let prev = navigationHistory.popLast() else { return }
+        currentNode = prev
+        selectedNodeID = nil
+        hoveredNode = nil
+    }
+
+    func goUp() {
+        guard let cur = currentNode, let tree else { return }
+        if let parent = cur.parent {
+            navigateTo(parent)
+        } else if cur !== tree.overview {
+            navigateTo(tree.overview)
+        }
+    }
+
+    func startScan() {
+        guard !isScanning else { return }
+        isScanning = true
+        scanError = nil
+        scanProgress = ScanProgress(entriesVisited: 0, bytesCounted: 0, currentPath: "Starting scan…")
+
+        let activeScanner = DiskScanner()
+        self.scanner = activeScanner
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let snapshot = try await activeScanner.scan(
+                    rootPath: "/System/Volumes/Data",
+                    minSizeBytes: 4_000_000
+                ) { [weak self] progress in
+                    Task { @MainActor [weak self] in
+                        self?.scanProgress = progress
+                    }
+                }
+                try? SnapshotStore.save(snapshot)
+                let built = DiskTree(snapshot: snapshot)
+                self.tree = built
+                self.volume = snapshot.volume
+                self.navigationHistory.removeAll()
+                self.selectedNodeID = nil
+                self.hoveredNode = nil
+                if let sel = self.sidebarSelection {
+                    self.applySidebarSelection(sel)
+                } else {
+                    self.currentNode = built.overview
+                }
+                self.isScanning = false
+                self.scanProgress = nil
+                self.scanner = nil
+            } catch DiskScannerError.cancelled {
+                self.isScanning = false
+                self.scanProgress = nil
+                self.scanner = nil
+            } catch {
+                self.scanError = error.localizedDescription
+                self.isScanning = false
+                self.scanProgress = nil
+                self.scanner = nil
+            }
+        }
+    }
+
+    func cancelScan() {
+        scanner?.cancel()
+    }
+
+    func revealInFinder(_ node: DiskNode) {
+        guard node.hasRealDiskPath else { return }
+        let url = URL(fileURLWithPath: node.fullPath)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func copyPath(_ node: DiskNode) {
+        guard node.hasRealDiskPath else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(node.fullPath, forType: .string)
+    }
+
+    func confirmMoveToTrash(_ node: DiskNode) {
+        guard node.hasRealDiskPath else { return }
+        pendingTrashNode = node
+    }
+
+    func executeMoveToTrash() {
+        guard let node = pendingTrashNode else { return }
+        pendingTrashNode = nil
+        let url = URL(fileURLWithPath: node.fullPath)
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            refreshVolume()
+            // Remove node visually from current parent until next rescan
+            node.parent?.children.removeAll { $0.id == node.id }
+            if selectedNodeID == node.id { selectedNodeID = nil }
+        } catch {
+            trashError = "Could not move “\(node.displayName)” to Trash: \(error.localizedDescription)"
+        }
+    }
+
+    /// Semantic palette using exclusively Apple system colors (adapts to Light/Dark/Increase Contrast).
+    static func tileColor(for index: Int) -> Color {
+        switch abs(index) % 10 {
+        case 0: return .blue
+        case 1: return .teal
+        case 2: return .purple
+        case 3: return .orange
+        case 4: return .indigo
+        case 5: return .mint
+        case 6: return .pink
+        case 7: return .cyan
+        case 8: return .brown
+        default: return .gray
+        }
+    }
+}
