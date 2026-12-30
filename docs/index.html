@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MacDirStat — Find Out Which 47 Xcode Simulators Ate Your SSD</title>
-  <meta name="description" content="A free, open-source native SwiftUI + C disk visualizer and menu bar space monitor for macOS. No Electron. No telemetry. Just treemap accountability.">
-  <meta property="og:title" content="MacDirStat — Native macOS Disk Space Visualizer">
-  <meta property="og:description" content="Find out which 47 Xcode simulators, 56 copies of node_modules, and 24 GB Logic Sound Libraries ate your SSD.">
+  <title>MacDirStat: Native Disk Space Visualizer for macOS</title>
+  <meta name="description" content="A free, open-source SwiftUI and C disk space visualizer and menu bar gauge for macOS. Native treemap, APFS block accounting, and about 3 MB on disk.">
+  <meta property="og:title" content="MacDirStat: Native macOS Disk Space Visualizer">
+  <meta property="og:description" content="Find out which old Xcode simulators and forgotten node_modules folders ate your Mac's SSD.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://bslisher.github.io/MacDirStat/">
   <meta property="og:image" content="https://bslisher.github.io/MacDirStat/assets/screenshot-dark.jpg">
@@ -764,27 +764,27 @@
     <header class="hero">
       <div class="eyebrow">
         <span class="eyebrow-dot" aria-hidden="true"></span>
-        For developers whose 1 TB MacBook has 11 GB left
+        For 1 TB MacBooks sitting at 11 GB free
       </div>
       <h1>Find out which <span class="grad-text">47 Xcode simulators</span> ate your SSD.</h1>
       <p class="sub">
-        MacDirStat is a free, open-source native SwiftUI + C disk visualizer and menu bar gauge.
-        No Electron. No telemetry. Just ruthless treemap accountability for your <code>node_modules</code>.
+        MacDirStat is a free, open-source macOS disk visualizer and menu bar gauge written in SwiftUI and C.
+        It scans APFS blocks directly so you can see where your storage went and clear out forgotten <code>node_modules</code>.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#install">Build &amp; Install in 15 Seconds</a>
-        <a class="btn" href="https://github.com/bslisher/MacDirStat" target="_blank" rel="noopener">View Source on GitHub</a>
+        <a class="btn btn-primary" href="#install">Build &amp; Install</a>
+        <a class="btn" href="https://github.com/bslisher/MacDirStat" target="_blank" rel="noopener">View on GitHub</a>
       </div>
       <div class="hero-meta">
         <span>macOS 15+</span>
         <span>·</span>
-        <span>SwiftUI Canvas + C <code>fts</code> scanner</span>
+        <span>SwiftUI + C <code>fts</code> scanner</span>
         <span>·</span>
-        <span>Zero dependencies</span>
+        <span>No external dependencies</span>
         <span>·</span>
         <span>MIT License</span>
         <span>·</span>
-        <span>Weighs ~3 MB (ironically)</span>
+        <span>~3 MB app bundle</span>
       </div>
     </header>
 
@@ -807,7 +807,7 @@
             <span class="r"></span><span class="y"></span><span class="g"></span>
           </div>
           <div class="win-title">
-            <span id="demo-crumb">Macintosh HD — Typical Developer Crime Scene</span>
+            <span id="demo-crumb">Macintosh HD (before cleanup)</span>
             <span id="demo-pill" class="pill pill-warn">17 GB free · 99% full</span>
           </div>
         </div>
@@ -818,7 +818,7 @@
             <button data-mode="1" role="tab" aria-selected="false">Categories</button>
             <button data-mode="2" role="tab" aria-selected="false">Heat Map</button>
           </div>
-          <button id="btn-clean" class="mini-btn mini-btn-accent">Simulate Cleanup ✨</button>
+          <button id="btn-clean" class="mini-btn mini-btn-accent">Simulate cleanup</button>
         </div>
       </div>
 
@@ -833,17 +833,17 @@
       </div>
 
       <div class="statusbar">
-        <span id="status-text">Hover any block to inspect the culprit — click <strong>iOS Simulators</strong> or <strong>Git Worktrees</strong> to drill in.</span>
-        <span style="white-space:nowrap;">Interactive demo · Real app reads true APFS blocks</span>
+        <span id="status-text">Hover a tile for details. Click <strong>iOS Simulators</strong> or <strong>Git Worktrees</strong> to open them.</span>
+        <span style="white-space:nowrap;">Sample data · App reads APFS block allocations</span>
       </div>
     </section>
 
-    <!-- Real Native App Screenshots -->
+    <!-- Native App Screenshots -->
     <section id="app" class="section">
       <div class="section-head">
         <div>
-          <h2>Yes, it's an actual native Mac app.</h2>
-          <p class="section-sub">Real SwiftUI <code>NavigationSplitView</code>, planar graph-colored <code>Canvas</code> treemap (zero colliding neighbors), sortable multi-column <code>Table</code>, and Quick Look.</p>
+          <h2>Native SwiftUI, Dark and Light Mode</h2>
+          <p class="section-sub">Built with <code>NavigationSplitView</code>, a graph-colored <code>Canvas</code> treemap, a sortable <code>Table</code>, and Quick Look.</p>
         </div>
         <div class="seg" role="tablist" aria-label="App Appearance">
           <button id="shot-dark-btn" class="active" role="tab" aria-selected="true">Dark Mode</button>
@@ -854,7 +854,7 @@
       <div class="showcase-frame">
         <img id="app-screenshot" src="assets/screenshot-dark.jpg" alt="MacDirStat native macOS window showing Overview treemap, sidebar storage gauge, external volumes, and sortable file table" width="1600" height="1064" loading="lazy">
         <div class="showcase-caption">
-          <span>Captured live on macOS 27 — planar graph-colored mosaic, segmented storage bar, external SSD &amp; folder scanning.</span>
+          <span>Captured on macOS 27. Graph-colored treemap, storage bar, external drives, and folder scanning.</span>
           <span style="font-family:var(--mono);">v1.2 · Swift 6</span>
         </div>
       </div>
@@ -864,8 +864,8 @@
     <section id="features" class="section">
       <div class="section-head">
         <div>
-          <h2>Built for how Macs actually fill up</h2>
-          <p class="section-sub">Generic scanners show you <code>430FF041-B523-4E03</code>. MacDirStat tells you that's an iPhone 17 simulator from a branch you merged in October.</p>
+          <h2>Built for how Mac storage fills up</h2>
+          <p class="section-sub">Generic scanners show you <code>430FF041-B523-4E03</code>. MacDirStat tells you it's an iPhone 17 simulator left over from October.</p>
         </div>
       </div>
 
@@ -874,76 +874,76 @@
           <div class="card-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
           </div>
-          <h3>True APFS Block Accounting</h3>
-          <p>In-process C <code>fts_open</code> scanner using <code>st_blocks * 512</code>. Deduplicates hard links, skips mounted runtimes, and won't claim your sparse <code>Docker.raw</code> is 926 GB.</p>
+          <h3>APFS block accounting</h3>
+          <p>An in-process C <code>fts_open</code> scanner reads <code>st_blocks * 512</code>, deduplicates hard links, skips mounted runtimes, and won't claim your sparse <code>Docker.raw</code> is 926 GB.</p>
         </div>
 
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
           </div>
-          <h3>Graph-Colored Cushion Treemap</h3>
-          <p>Planar graph coloring guarantees touching folders never share a hue. Switch instantaneously between <strong>Folders</strong>, <strong>Categories</strong>, and <strong>Heat Map</strong> with <code>⌘⇧M</code>.</p>
+          <h3>Graph-colored treemap</h3>
+          <p>Planar graph coloring keeps neighboring folders in distinct colors so boundaries stay readable. Press <code>⌘⇧M</code> to switch between Folders, Categories, and Heat Map.</p>
         </div>
 
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
           </div>
-          <h3>Fluent in Developer Bloat</h3>
-          <p>Translates opaque CoreSimulator UUIDs to readable device names (<code>iPhone 17 · iOS 27.2</code>) and puts Simulators, Docker, Android AVDs, Xcode, and worktrees in Quick Jumps.</p>
+          <h3>Readable simulator &amp; dev names</h3>
+          <p>Maps CoreSimulator UUIDs to device names (<code>iPhone 17 · iOS 27.2</code>) and puts Simulators, Docker, Android AVDs, Xcode, and worktrees in Quick Jumps.</p>
         </div>
 
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </div>
-          <h3>Instant Launch &amp; Menu Bar Gauge</h3>
-          <p>Persists your latest scan snapshot so the window opens immediately, while your menu bar tracks live free space and turns amber below your configurable threshold.</p>
+          <h3>Instant launch and menu bar gauge</h3>
+          <p>Saves your latest scan snapshot so the window opens right away. The menu bar item tracks free space and turns amber when it drops below your threshold.</p>
         </div>
 
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
           </div>
-          <h3>External SSDs &amp; Custom Folders</h3>
-          <p>Mounted external drives appear automatically in the sidebar, or press <code>⌘O</code> to scan any single directory in seconds without overwriting your Macintosh HD snapshot.</p>
+          <h3>External drives and single folders</h3>
+          <p>Mounted external SSDs show up in the sidebar automatically. Press <code>⌘O</code> to scan any folder in a few seconds without replacing your main drive snapshot.</p>
         </div>
 
         <div class="card">
           <div class="card-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
           </div>
-          <h3>Bring Your Own Cleanup Script</h3>
-          <p>Have a script at <code>~/.local/bin/dev-disk-cleanup</code> supporting <code>--dry-run</code> and <code>--apply</code>? Press <code>⌘⇧K</code> to preview and purge stale worktrees and simulators from inside the app.</p>
+          <h3>Optional cleanup script runner</h3>
+          <p>If you keep a script at <code>~/.local/bin/dev-disk-cleanup</code> with <code>--dry-run</code> and <code>--apply</code> flags, press <code>⌘⇧K</code> to preview and run it inside the app.</p>
         </div>
       </div>
     </section>
 
-    <!-- Tongue-in-cheek FAQ -->
+    <!-- FAQ -->
     <section id="faq" class="section">
       <div class="section-head">
         <div>
-          <h2>Questions nobody asked, answered honestly</h2>
+          <h2>FAQ</h2>
         </div>
       </div>
 
       <div class="faq-grid">
         <div class="faq-card">
           <p class="faq-q">Does it use Electron?</p>
-          <p class="faq-a">No. Shipping a 400 MB Chromium wrapper to help you save disk space is like hiring an arsonist as your fire marshal. MacDirStat is pure SwiftUI + C and weighs ~3 MB.</p>
+          <p class="faq-a">No. Shipping a 400 MB Chromium bundle to help you free up disk space defeats the point. MacDirStat is SwiftUI and C, and the built app is about 3 MB.</p>
         </div>
         <div class="faq-card">
-          <p class="faq-q">Why not just use macOS System Settings → Storage?</p>
-          <p class="faq-a">Because <em>"System Data: 418 GB"</em> is not a diagnosis, it's a riddle. MacDirStat drills straight down to the exact folder, simulator, or rogue SQLite dump responsible.</p>
+          <p class="faq-q">Why not just use System Settings → Storage?</p>
+          <p class="faq-a">Because <em>"System Data: 418 GB"</em> doesn't tell you what to delete. MacDirStat shows the specific folder, simulator, or 19 GB SQLite snapshot taking the space.</p>
         </div>
         <div class="faq-card">
-          <p class="faq-q">Will it delete my files behind my back?</p>
-          <p class="faq-a">Never. Scanning is 100% read-only. Moving anything to Trash requires explicit confirmation and goes through Finder's Trash so you can always restore it.</p>
+          <p class="faq-q">Will it delete files on its own?</p>
+          <p class="faq-a">No. Scanning is read-only. Anything you remove asks for confirmation first and goes to Finder's Trash so you can put it back.</p>
         </div>
         <div class="faq-card">
           <p class="faq-q">Does it phone home or need an account?</p>
-          <p class="faq-a">Zero network requests, zero analytics, zero login walls. Your embarrassing accumulation of <code>node_modules</code> stays strictly between you and your SSD.</p>
+          <p class="faq-a">No network calls or analytics. Everything stays local on your Mac.</p>
         </div>
       </div>
     </section>
@@ -951,8 +951,8 @@
     <!-- Install + Shortcuts -->
     <section id="install" class="install-grid">
       <div class="panel">
-        <h3>Build &amp; install in one command</h3>
-        <p>Requires macOS 15+ and Xcode Command Line Tools. Runs tests, compiles a release binary, generates the icon, signs the bundle, and launches <code>/Applications/MacDirStat.app</code>.</p>
+        <h3>Build and install</h3>
+        <p>Needs macOS 15+ and Xcode Command Line Tools. Runs the test suite, builds a release binary, generates the icon, signs the bundle, and opens <code>/Applications/MacDirStat.app</code>.</p>
         <div class="code-row">
           <code id="install-cmd">git clone https://github.com/bslisher/MacDirStat.git &amp;&amp; cd MacDirStat &amp;&amp; ./install.sh</code>
           <button id="copy-btn" class="mini-btn">Copy</button>
@@ -960,8 +960,8 @@
       </div>
 
       <div class="panel">
-        <h3>Keyboard-first</h3>
-        <p>Every toolbar action lives in the native macOS menu bar.</p>
+        <h3>Keyboard shortcuts</h3>
+        <p>Every toolbar action is also in the macOS menu bar.</p>
         <div class="kbd-list">
           <div class="kbd-item"><span>Scan folder</span><kbd>⌘O</kbd></div>
           <div class="kbd-item"><span>Rescan</span><kbd>⌘R</kbd></div>
@@ -976,7 +976,7 @@
     </section>
 
     <footer>
-      <span>Built with SwiftUI, C, and mild panic at 16 GB free by <a href="https://github.com/bslisher" style="text-decoration:underline;">@bslisher</a>.</span>
+      <span>Built with SwiftUI and C by <a href="https://github.com/bslisher" style="text-decoration:underline;">@bslisher</a> after hitting 16 GB free on a 1 TB MacBook.</span>
       <span>MIT License · <a href="https://github.com/bslisher/MacDirStat" style="text-decoration:underline;">github.com/bslisher/MacDirStat</a></span>
     </footer>
   </div>
@@ -985,68 +985,68 @@
     const dirtyData = [
       {
         name: "iOS Simulators", size: 151.4, color: "#007aff", cat: "sim", sub: true,
-        quip: "47 simulators from branches merged in October",
+        quip: "47 simulators from old branches",
         kids: [
-          { name: "iPhone 17 Pro (iOS 27.0)", size: 12.4, color: "#0ea5e9", cat: "sim", quip: "Last booted during the Obama administration" },
-          { name: "pr-4209-qa", size: 8.3, color: "#6366f1", cat: "sim", quip: "One-off QA simulator that moved in rent-free" },
-          { name: "18 one-off branch simulators", size: 72.7, color: "#2563eb", cat: "sim", sub: true, quip: "login-fix, dark-mode-v2, checkout-qa, onboarding-test…" },
-          { name: "8 bloated idle standard sims", size: 48.9, color: "#14b8a6", cat: "sim", sub: true, quip: "Each grew to 6 GB of Apple Intelligence caches" },
-          { name: "Booted iPhone 17 (27.2)", size: 9.1, color: "#22c55e", cat: "sim", quip: "The one simulator you actually use" }
+          { name: "iPhone 17 Pro (iOS 27.0)", size: 12.4, color: "#0ea5e9", cat: "sim", quip: "Hasn't booted in four months" },
+          { name: "pr-4209-qa", size: 8.3, color: "#6366f1", cat: "sim", quip: "One-off QA simulator from a merged PR" },
+          { name: "18 branch simulators", size: 72.7, color: "#2563eb", cat: "sim", sub: true, quip: "login-fix, dark-mode-v2, checkout-qa, onboarding-test…" },
+          { name: "8 idle standard sims", size: 48.9, color: "#14b8a6", cat: "sim", sub: true, quip: "Around 6 GB each in cached system assets" },
+          { name: "Booted iPhone 17 (27.2)", size: 9.1, color: "#22c55e", cat: "sim", quip: "The one simulator still in use" }
         ]
       },
       {
         name: "Git Worktrees", size: 117.6, color: "#ec4899", cat: "code", sub: true,
         quip: "376 worktrees · 56 copies of node_modules",
         kids: [
-          { name: "56× node_modules", size: 68.4, color: "#f97316", cat: "cache", sub: true, quip: "Every left-pad descendant on Earth, ×56" },
-          { name: "Gradle & Swift build/", size: 22.8, color: "#8b5cf6", cat: "cache", sub: true, quip: "Rebuilt from scratch 140 times" },
-          { name: ".next caches", size: 8.6, color: "#06b6d4", cat: "cache", quip: "Next.js keeping receipts" },
-          { name: "Active worktrees", size: 17.8, color: "#22c55e", cat: "code", quip: "Actually in use right now" }
+          { name: "56× node_modules", size: 68.4, color: "#f97316", cat: "cache", sub: true, quip: "Same dependency tree installed 56 times" },
+          { name: "Gradle & Swift build/", size: 22.8, color: "#8b5cf6", cat: "cache", sub: true, quip: "Build artifacts left behind in old checkouts" },
+          { name: ".next caches", size: 8.6, color: "#06b6d4", cat: "cache", quip: "Next.js build caches from closed branches" },
+          { name: "Active worktrees", size: 17.8, color: "#22c55e", cat: "code", quip: "Current branches in use" }
         ]
       },
       {
-        name: "iOS & watchOS Runtimes", size: 44.9, color: "#14b8a6", cat: "sim", sub: true,
-        quip: "Five simulator OS images (you don't build watchOS apps)"
+        name: "Simulator Runtimes", size: 44.9, color: "#14b8a6", cat: "sim", sub: true,
+        quip: "Five OS runtime images, including watchOS"
       },
       {
         name: "Docker.raw", size: 38.3, color: "#6366f1", cat: "db",
-        quip: "17.6 GB is an unattached Oracle DB volume from 4 months ago"
+        quip: "17.6 GB is an unattached DB volume from 4 months ago"
       },
       {
         name: "Android AVDs", size: 36.9, color: "#22c55e", cat: "sim", sub: true,
-        quip: "API 27 is old enough to attend second grade"
+        quip: "Five old emulator images going back to API 27"
       },
       {
-        name: "Logic Sound Library", size: 24.1, color: "#f97316", cat: "app", sub: true,
-        quip: "You don't even have Logic Pro installed"
+        name: "Logic Sounds", size: 24.1, color: "#f97316", cat: "app", sub: true,
+        quip: "Installed without Logic Pro"
       },
       {
         name: "SQLite Dump", size: 19.4, color: "#a855f7", cat: "db",
-        quip: "A one-off database snapshot sitting in a scratch folder"
+        quip: "One-off database snapshot left in a scratch folder"
       },
       {
         name: "Deleted Apps", size: 15.9, color: "#ef4444", cat: "cache", sub: true,
-        quip: "Uninstalled apps politely left 2.8 GB local LLMs behind"
+        quip: "Leftover Application Support folders and local models"
       },
       {
         name: "AI Models", size: 15.0, color: "#06b6d4", cat: "cache",
-        quip: "Three TTS models you tested for 4 minutes in August"
+        quip: "Three local models tested once in August"
       },
       {
-        name: "Actual Code You Wrote", size: 2.1, color: "#64748b", cat: "code",
-        quip: "Somehow the smallest rectangle on your 1 TB Mac"
+        name: "Your Own Code", size: 2.1, color: "#64748b", cat: "code",
+        quip: "Smallest rectangle on a 1 TB drive"
       }
     ];
 
     const cleanData = [
-      { name: "Active Worktrees & Dev", size: 48.0, color: "#8b5cf6", cat: "code", sub: true, quip: "Only the branches you're actually working on" },
-      { name: "Applications", size: 46.2, color: "#14b8a6", cat: "app", sub: true, quip: "Apps you actually still open" },
-      { name: "iCloud Drive", size: 39.4, color: "#007aff", cat: "media", sub: true, quip: "Documents & photos" },
-      { name: "iOS 27.2 Runtimes", size: 33.2, color: "#f97316", cat: "sim", sub: true, quip: "Just the runtimes you need" },
-      { name: "Active iOS Simulators", size: 30.1, color: "#6366f1", cat: "sim", sub: true, quip: "Trimmed down from 151.4 GB" },
-      { name: "Android API 36", size: 18.0, color: "#22c55e", cat: "sim", quip: "Your running emulator + 1 recent AVD" },
-      { name: "Docker (Supabase)", size: 10.2, color: "#06b6d4", cat: "db", quip: "Zero reclaimable volumes" },
-      { name: "Actual Code You Wrote", size: 2.1, color: "#64748b", cat: "code", quip: "Finally visible without a microscope" }
+      { name: "Active Worktrees & Dev", size: 48.0, color: "#8b5cf6", cat: "code", sub: true, quip: "Current branches and repositories" },
+      { name: "Applications", size: 46.2, color: "#14b8a6", cat: "app", sub: true, quip: "Installed apps still in use" },
+      { name: "iCloud Drive", size: 39.4, color: "#007aff", cat: "media", sub: true, quip: "Documents and photos" },
+      { name: "iOS 27.2 Runtimes", size: 33.2, color: "#f97316", cat: "sim", sub: true, quip: "Current runtime only" },
+      { name: "Active iOS Simulators", size: 30.1, color: "#6366f1", cat: "sim", sub: true, quip: "Down from 151.4 GB" },
+      { name: "Android API 36", size: 18.0, color: "#22c55e", cat: "sim", quip: "Running emulator and one spare AVD" },
+      { name: "Docker (Supabase)", size: 10.2, color: "#06b6d4", cat: "db", quip: "Active local database stack" },
+      { name: "Your Own Code", size: 2.1, color: "#64748b", cat: "code", quip: "Still small, now easier to spot" }
     ];
 
     const catColors = {
@@ -1178,8 +1178,8 @@
         d.onmouseenter = () => {
           el.classList.add("dimming");
           document.getElementById("status-text").innerHTML =
-            `<strong>${item.name}</strong> (${item.size.toFixed(1)} GB) — ${item.quip || ""}` +
-            (item.kids ? " <em>· Click to drill in</em>" : "");
+            `<strong>${item.name}</strong> (${item.size.toFixed(1)} GB): ${item.quip || ""}` +
+            (item.kids ? " <em>· Click to open</em>" : "");
         };
         d.onmouseleave = () => { el.classList.remove("dimming"); };
         d.onclick = () => {
@@ -1191,7 +1191,7 @@
       document.getElementById("btn-back").style.display = stack.length ? "inline-block" : "none";
       document.getElementById("demo-crumb").textContent = stack.length
         ? `Macintosh HD › ${stack.map(s => s.name).join(" › ")}`
-        : (isClean ? "Macintosh HD — After MacDirStat + Cleanup" : "Macintosh HD — Typical Developer Crime Scene");
+        : (isClean ? "Macintosh HD (after cleanup)" : "Macintosh HD (before cleanup)");
 
       const pill = document.getElementById("demo-pill");
       const capLeft = document.getElementById("cap-left");
@@ -1203,14 +1203,14 @@
         pill.textContent = "333 GB free · 66% full";
         pill.className = "pill pill-ok";
         capLeft.textContent = "662 GB used";
-        cleanBtn.textContent = "Restore Chaos ↺";
+        cleanBtn.textContent = "Reset demo";
         mbStatus.classList.add("clean");
         mbText.textContent = "333 GB";
       } else {
         pill.textContent = "17 GB free · 99% full";
         pill.className = "pill pill-warn";
         capLeft.textContent = "978 GB used";
-        cleanBtn.textContent = "Simulate Cleanup ✨";
+        cleanBtn.textContent = "Simulate cleanup";
         mbStatus.classList.remove("clean");
         mbText.textContent = "17 GB";
       }

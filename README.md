@@ -1,24 +1,23 @@
 # MacDirStat
 
-**A native macOS WinDirStat-style disk space visualizer & menu bar monitor — built for developers whose SSDs are mysteriously 99% full.**
+A native macOS disk space visualizer and menu bar monitor, inspired by WinDirStat.
 
 [![Platform: macOS 15+](https://img.shields.io/badge/macOS-15%2B-blue.svg)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Live Site](https://img.shields.io/badge/Landing%20Page-bslisher.github.io%2FMacDirStat-orange.svg)](https://bslisher.github.io/MacDirStat/)
 
-> *"Wait, why do I only have 12 GB left on a 1 TB MacBook?"*
-> Spoiler: It's 47 forgotten Xcode simulators, 68 GB of `node_modules` in old git worktrees, and a 24 GB Logic Sound Library you didn't know you owned.
+Built to answer why a 1 TB MacBook suddenly has 12 GB free. Usually it's old Xcode simulators, `node_modules` sitting in forgotten git worktrees, or a 24 GB Logic sound library.
 
 ---
 
 ## Features
 
-- **Fast C-powered APFS block scanner** (`CDiskScanner`): Uses `fts_open` with `FTS_XDEV` and `st_blocks * 512` so sparse files (like `Docker.raw`) show real on-disk footprint, hard links are deduplicated, and external drives/mounted runtimes never inflate your totals.
-- **Native SwiftUI `Canvas` squarified treemap**: Smooth hover inspection, click-to-select, double-click drill-down, subtle nested sub-tiles, full Light Mode / Dark Mode / Increase Contrast support, and right-click context menus (**Reveal in Finder**, **Copy Path**, **Move to Trash…**).
-- **Menu bar free-space monitor**: Quietly shows remaining space right in your menu bar (switching to an amber warning icon if free space drops below your configurable threshold) with instant jump links to your biggest folders.
-- **Developer-aware labels**: Automatically translates opaque `CoreSimulator` UUID folders into readable device names (`iPhone 17 · iOS 27.2`) and surfaces high-churn dev folders (Simulators, Docker, Xcode, Android Emulators, git worktrees, Caches, Trash) in Quick Jumps.
-- **Instant relaunch**: Persists your last scan snapshot in `~/Library/Application Support/MacDirStat/last-scan.json` so the window opens immediately with zero wait.
-- **Optional cleanup runner integration**: If you have a `~/.local/bin/dev-disk-cleanup` script supporting `--dry-run` and `--apply`, MacDirStat gives you a native preview-and-run sheet (`⌘⇧K`).
+- **APFS block scanner** (`CDiskScanner`): Uses `fts_open` with `FTS_XDEV` and `st_blocks * 512` so sparse files (like `Docker.raw`) report allocated disk space, hard links are deduplicated, and mounted volumes don't inflate totals.
+- **SwiftUI `Canvas` treemap**: Graph-colored tiles with hover inspection, click selection, double-click navigation, nested sub-tiles, Dark/Light/High Contrast support, and context menu actions (Reveal in Finder, Copy Path, Move to Trash).
+- **Menu bar gauge**: Shows remaining space in your menu bar, switches to amber below your threshold, and includes jump links to your largest folders.
+- **Readable developer paths**: Maps `CoreSimulator` UUIDs to device names (`iPhone 17 · iOS 27.2`) and puts Simulators, Docker, Xcode, Android Emulators, git worktrees, Caches, and Trash in Quick Jumps.
+- **Saved scan snapshots**: Persists your last scan to `~/Library/Application Support/MacDirStat/last-scan.json` so the window opens immediately.
+- **Optional cleanup script**: If you have `~/.local/bin/dev-disk-cleanup` supporting `--dry-run` and `--apply`, press `⌘⇧K` to preview and run it in a native sheet.
 
 ---
 
@@ -59,4 +58,4 @@ cd MacDirStat
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
